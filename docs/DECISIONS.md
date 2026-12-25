@@ -1,0 +1,77 @@
+# Decision log
+
+Short records of decisions that shape the codebase. Add new entries at the bottom with the next number. Do not delete entries; if a decision is reversed, add a new entry that supersedes it.
+
+Format: **Context** (why it came up), **Decision**, **Consequences**.
+
+---
+
+## D001: Mini version of Instinct / Muse flow on Sarvam models
+- **Context:** Hackathon requires Sarvam products and Indian-language support (2 to 10 languages). Target experience is Instinct / Meta Muse: connected Gmail + Calendar, a dedicated computer per user, any task, approvals before sensitive actions.
+- **Decision:** Replicate the flow, not the accuracy. Use `sarvam-105b` for both the dispatcher and the browser sub-agent. Design for graceful failure (stop and ask) rather than maximum autonomy.
+- **Consequences:** Every agent loop needs step limits, loop detection and an explicit "needs help / access" path.
+
+## D002: Languages: English, Hindi, Telugu, Tamil
+- **Context:** Rules allow 2 to 10 languages.
+- **Decision:** Support `en-IN`, `hi-IN`, `te-IN`, `ta-IN` end to end (STT, replies, TTS, UI strings, approval cards).
+- **Consequences:** All user-facing generated text must take a target language. Agent reasoning and stored memories are in English.
+
+## D003: Web app instead of messaging channels
+- **Context:** Instinct and Muse are chat-first via iMessage/WhatsApp. Hackathon needs a UI and we have 5 days.
+- **Decision:** A messaging-style web app (Next.js) with voice notes, live computer view, approval cards and memory folders.
+- **Consequences:** No WhatsApp/Telegram integration in scope.
+
+## D004: Gmail and Calendar via official APIs, browser only for everything else
+- **Context:** Browser automation is the least reliable part with a smaller model.
+- **Decision:** Gmail and Calendar actions use Google APIs as tools. The browser sub-agent is used only for sites without an API.
+- **Consequences:** Needs Google OAuth with restricted Gmail scope (`gmail.modify`); app stays in Testing mode for the hackathon (see `GOOGLE_SETUP.md`).
+
+## D005: Text-based browser observation, no screenshots for the model
+- **Context:** `sarvam-105b` is a text model; screenshot understanding is not available.
+- **Decision:** Each step, inject a script that indexes visible interactive elements (`data-ps-id`) and send the model a numbered element list + truncated page text. Actions reference element ids.
+- **Consequences:** Canvas-heavy or highly dynamic sites will work poorly; demo tasks must be chosen accordingly. Screenshots are still captured for the UI (approval previews, step log) but not sent to the model.
+
+## D006: Own agent loop instead of browser-use or similar frameworks
+- **Context:** Frameworks are tuned for frontier vision models and add abstraction we would need to fight.
+- **Decision:** Write our own loop (~300 to 400 lines) with prompts tuned for `sarvam-105b` and structured outputs.
+- **Consequences:** Full control over prompts, guards and the policy gate; more code to own.
+
+## D007: Policy gate in code ("Sentinel-lite")
+- **Context:** Instinct's early users reported an email sent without approval and a successful prompt injection via email. Muse solves this with a separate Sentinel that is the sole permission authority.
+- **Decision:** Every tool has a risk class (`read`, `internal`, `external`). External tools and irreversible browser actions require an approval record or an active grant (`once` or `task` scope). The LLM never executes tools directly.
+- **Consequences:** Approval UX must be fast and clear. Injection can at worst propose an action the user then sees and denies.
+
+## D008: Per-user Docker container as "the computer"
+- **Context:** Instinct and Muse give each user a persistent cloud computer.
+- **Decision:** One container per user from `sandbox/computer` (Chromium headed on Xvfb, noVNC, CDP). Browser profile on a per-user Docker volume so logins persist. Backend controls it with Playwright `connect_over_cdp` and manages it with the Docker SDK. Ports bound to localhost and proxied by the API.
+- **Consequences:** Runs on one host with Docker. Idle containers are stopped after 30 minutes; the volume persists.
+
+## D009: No credential vault; user logs in via take-over
+- **Context:** Instinct has a Vault; building a secure one is out of scope.
+- **Decision:** When a site needs login, the agent pauses with `request_access(login)`. The user takes over the live view, logs in, and resumes. Sessions persist in the browser profile.
+- **Consequences:** We never see or store site passwords.
+
+## D010: Memory folders with auto-routing
+- **Context:** Instinct uses one continuous thread, which early users found noisy. User requirement: chats should be auto-assigned to topic folders.
+- **Decision:** Every chat belongs to a folder chosen by an LLM router on the first message (default folders + up to 12 total). Memories (English facts) are stored per folder with `embeddinggemma-2` vectors in pgvector. Retrieval = profile facts + current folder + vector search across folders.
+- **Consequences:** Router mistakes are fixable by the user (move chat). Memory UI must allow view/edit/forget.
+
+## D011: Sarvam embeddings instead of an open-source embedding model
+- **Context:** Initially planned `multilingual-e5`. Research found Sarvam offers an OpenAI-compatible Embeddings API with `embeddinggemma-2`.
+- **Decision:** Use `embeddinggemma-2` (768-d) via `POST /v2/embeddings`, with required task prefixes.
+- **Consequences:** All AI stays on Sarvam; `vector(768)` columns; no local model to host.
+
+## D012: Background work in-process, state in Postgres
+- **Context:** Tasks must survive restarts and pause for approvals for minutes or hours, but we want minimal infra.
+- **Decision:** asyncio worker inside the API process, task state and steps persisted in Postgres, APScheduler for cron jobs. No Redis/Celery.
+- **Consequences:** Single API process for the prototype. Scale-out would need a real queue later.
+
+## D013: Voice notes via REST STT (30-second cap)
+- **Context:** Realtime streaming STT is more complex; push-to-talk is enough for the demo.
+- **Decision:** Push-to-talk voice notes up to 30 seconds, sent to `POST /speech-to-text` with `saaras:v4` and `language_code="unknown"`.
+- **Consequences:** No live barge-in conversation. Could upgrade to the realtime WebSocket later.
+
+## D014: Stop before payment
+- **Context:** Payments need Stripe Link-style one-time cards (as Instinct/Muse do), out of scope.
+- **Decision:** The agent fills everything up to payment, then pauses with `request_access(payment)` so the user completes payment via take-over.
+- **Consequences:** Ticket booking demos end at the payment page.
