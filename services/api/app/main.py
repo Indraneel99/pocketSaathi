@@ -1,0 +1,51 @@
+import asyncio
+import contextlib
+import logging
+from collections.abc import AsyncIterator
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
+
+from app.auth.routes import router as auth_router
+from app.computer.provisioner import idle_reaper_loop
+from app.computer.routes import router as computer_router
+from app.config import get_settings
+from app.db import engine
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+logging.getLogger("httpx").setLevel(logging.WARNING)
+
+
+@contextlib.asynccontextmanager
+async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    reaper = asyncio.create_task(idle_reaper_loop())
+    try:
+        yield
+    finally:
+        reaper.cancel()
+        await engine.dispose()
+
+
+app = FastAPI(title="pocketSaathi API", lifespan=lifespan)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[get_settings().web_origin],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+app.include_router(auth_router)
+app.include_router(computer_router)
+
+
+@app.get("/api/health")
+async def health() -> dict[str, str]:
+    db = "ok"
+    try:
+        async with engine.connect() as conn:
+            await conn.execute(text("SELECT 1"))
+    except (OSError, SQLAlchemyError):
+        db = "unavailable"
+    return {"status": "ok", "db": db}

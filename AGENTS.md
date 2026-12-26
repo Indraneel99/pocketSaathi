@@ -78,16 +78,20 @@ Project-specific rules (details in `docs/SARVAM_API_NOTES.md`):
 
 ## 8. Commands
 
-Filled in as features land. Expected:
+All via the root `Makefile`:
 
 ```bash
-docker compose up -d db          # Postgres + pgvector
-cd services/api && uv run alembic upgrade head
-cd services/api && uv run uvicorn app.main:app --reload
-cd services/api && uv run pytest
-cd apps/web && pnpm dev
-docker build -t pocketsaathi-computer sandbox/computer
+make db              # docker compose up -d db (Postgres + pgvector)
+make migrate         # alembic upgrade head
+make computer-image  # docker build -t pocketsaathi-computer:latest sandbox/computer
+make api             # uvicorn app.main:app --reload --port 8000
+make web             # pnpm dev (Next.js on :3000, proxies /api to :8000)
+make test            # backend pytest
+make lint            # ruff + eslint + tsc
+make smoke           # live Sarvam validation script
 ```
+
+Web: Next.js 16 differs from older versions. Read `apps/web/AGENTS.md` and the docs in `apps/web/node_modules/next/dist/docs/` before writing frontend code. Run `pnpm exec next typegen` if `PageProps`/`LayoutProps` types are missing.
 
 ## 9. Coding conventions
 

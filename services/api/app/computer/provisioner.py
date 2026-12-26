@@ -1,0 +1,239 @@
+"""Lifecycle of the per-user agent computer (one Docker container + profile volume per user)."""
+
+import asyncio
+import logging
+import os
+import uuid
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+import docker
+import httpx
+from docker.errors import APIError, ImageNotFound, NotFound
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.config import get_settings
+from app.db import SessionLocal
+from app.models import Computer
+
+log = logging.getLogger(__name__)
+
+CDP_CONTAINER_PORT = "9223/tcp"
+NOVNC_CONTAINER_PORT = "6080/tcp"
+LABEL = "pocketsaathi.computer"
+
+_locks: dict[uuid.UUID, asyncio.Lock] = {}
+_background: set[asyncio.Task[None]] = set()
+
+
+class ComputerError(Exception):
+    pass
+
+
+def _docker() -> docker.DockerClient:
+    # Docker Desktop on macOS exposes its socket under ~/.docker/run; the SDK doesn't read contexts.
+    if "DOCKER_HOST" not in os.environ:
+        desktop_sock = Path.home() / ".docker/run/docker.sock"
+        if desktop_sock.exists():
+            return docker.DockerClient(base_url=f"unix://{desktop_sock}")
+    return docker.from_env()
+
+
+def _names(user_id: uuid.UUID) -> tuple[str, str]:
+    short = user_id.hex[:12]
+    return f"pocketsaathi-computer-{short}", f"pocketsaathi-profile-{short}"
+
+
+def _ensure_network(client: docker.DockerClient) -> None:
+    name = get_settings().computer_network
+    if not client.networks.list(names=[name]):
+        # enable_icc=false: computers can reach the internet but not each other.
+        client.networks.create(
+            name,
+            driver="bridge",
+            options={"com.docker.network.bridge.enable_icc": "false"},
+        )
+
+
+def _start_container(user_id: uuid.UUID) -> tuple[str, int, int]:
+    """Create/start the container (blocking). Returns (container_id, cdp_port, novnc_port)."""
+    s = get_settings()
+    client = _docker()
+    container_name, volume_name = _names(user_id)
+    _ensure_network(client)
+
+    try:
+        client.volumes.get(volume_name)
+    except NotFound:
+        client.volumes.create(volume_name, labels={LABEL: str(user_id)})
+
+    try:
+        container = client.containers.get(container_name)
+        if container.status != "running":
+            container.start()
+    except NotFound:
+        try:
+            container = client.containers.run(
+                s.computer_image,
+                name=container_name,
+                detach=True,
+                labels={LABEL: str(user_id)},
+                network=s.computer_network,
+                volumes={volume_name: {"bind": "/profile", "mode": "rw"}},
+                ports={
+                    CDP_CONTAINER_PORT: ("127.0.0.1", None),
+                    NOVNC_CONTAINER_PORT: ("127.0.0.1", None),
+                },
+                nano_cpus=int(s.computer_cpu_limit * 1e9),
+                mem_limit=s.computer_memory_limit,
+                shm_size="512m",
+                restart_policy={"Name": "no"},
+            )
+        except ImageNotFound as e:
+            raise ComputerError(
+                f"Image {s.computer_image} not found. Build it: docker build -t {s.computer_image} sandbox/computer"
+            ) from e
+
+    container.reload()
+    ports = container.attrs["NetworkSettings"]["Ports"]
+    cdp = int(ports[CDP_CONTAINER_PORT][0]["HostPort"])
+    novnc = int(ports[NOVNC_CONTAINER_PORT][0]["HostPort"])
+    return container.id, cdp, novnc
+
+
+def _stop_container(container_name: str) -> None:
+    try:
+        _docker().containers.get(container_name).stop(timeout=5)
+    except NotFound:
+        pass
+
+
+def _remove_all(user_id: uuid.UUID) -> None:
+    client = _docker()
+    container_name, volume_name = _names(user_id)
+    try:
+        client.containers.get(container_name).remove(force=True)
+    except NotFound:
+        pass
+    try:
+        client.volumes.get(volume_name).remove(force=True)
+    except NotFound:
+        pass
+
+
+async def _wait_for_cdp(port: int, wait_seconds: float = 60.0) -> None:
+    deadline = asyncio.get_running_loop().time() + wait_seconds
+    async with httpx.AsyncClient(timeout=2.0) as http:
+        while asyncio.get_running_loop().time() < deadline:
+            try:
+                r = await http.get(f"http://127.0.0.1:{port}/json/version")
+                if r.status_code == 200:
+                    return
+            except httpx.HTTPError:
+                pass
+            await asyncio.sleep(0.5)
+    raise ComputerError("Browser in the computer did not become ready in time")
+
+
+async def _get_or_create_row(session: AsyncSession, user_id: uuid.UUID) -> Computer:
+    row = await session.scalar(select(Computer).where(Computer.user_id == user_id))
+    if row is None:
+        container_name, volume_name = _names(user_id)
+        row = Computer(user_id=user_id, container_name=container_name, volume_name=volume_name)
+        session.add(row)
+        await session.flush()
+    return row
+
+
+async def ensure_computer(session: AsyncSession, user_id: uuid.UUID) -> Computer:
+    """Start the user's computer if needed and wait until its browser is reachable."""
+    lock = _locks.setdefault(user_id, asyncio.Lock())
+    async with lock:
+        row = await _get_or_create_row(session, user_id)
+        row.status = "starting"
+        row.last_error = None
+        await session.commit()
+        try:
+            container_id, cdp, novnc = await asyncio.to_thread(_start_container, user_id)
+            await _wait_for_cdp(cdp)
+        except (ComputerError, APIError, docker.errors.DockerException) as e:
+            row.status = "error"
+            row.last_error = str(e)
+            await session.commit()
+            raise ComputerError(str(e)) from e
+        row.container_id = container_id
+        row.cdp_port = cdp
+        row.novnc_port = novnc
+        row.status = "ready"
+        row.last_active_at = datetime.now(UTC)
+        await session.commit()
+        return row
+
+
+def ensure_computer_background(user_id: uuid.UUID) -> None:
+    """Fire-and-forget provisioning (used right after sign-in)."""
+
+    async def run() -> None:
+        async with SessionLocal() as session:
+            try:
+                await ensure_computer(session, user_id)
+            except ComputerError:
+                log.exception("Provisioning computer for %s failed", user_id)
+
+    task = asyncio.create_task(run())
+    _background.add(task)
+    task.add_done_callback(_background.discard)
+
+
+async def touch(session: AsyncSession, user_id: uuid.UUID) -> None:
+    row = await session.scalar(select(Computer).where(Computer.user_id == user_id))
+    if row:
+        row.last_active_at = datetime.now(UTC)
+        await session.commit()
+
+
+async def stop_computer(session: AsyncSession, row: Computer) -> None:
+    await asyncio.to_thread(_stop_container, row.container_name)
+    row.status = "stopped"
+    row.cdp_port = None
+    row.novnc_port = None
+    await session.commit()
+
+
+async def delete_computer(session: AsyncSession, user_id: uuid.UUID) -> None:
+    await asyncio.to_thread(_remove_all, user_id)
+    row = await session.scalar(select(Computer).where(Computer.user_id == user_id))
+    if row:
+        await session.delete(row)
+        await session.commit()
+
+
+async def reap_idle_once() -> int:
+    """Stop computers idle longer than COMPUTER_IDLE_MINUTES. Returns how many were stopped."""
+    cutoff = datetime.now(UTC) - timedelta(minutes=get_settings().computer_idle_minutes)
+    stopped = 0
+    async with SessionLocal() as session:
+        rows = (
+            await session.scalars(
+                select(Computer).where(Computer.status == "ready", Computer.last_active_at < cutoff)
+            )
+        ).all()
+        for row in rows:
+            try:
+                await stop_computer(session, row)
+                stopped += 1
+            except Exception:
+                log.exception("Failed to stop idle computer %s", row.container_name)
+    return stopped
+
+
+async def idle_reaper_loop(interval_seconds: int = 60) -> None:
+    while True:
+        try:
+            n = await reap_idle_once()
+            if n:
+                log.info("Stopped %d idle computers", n)
+        except Exception:
+            log.exception("Idle reaper iteration failed")
+        await asyncio.sleep(interval_seconds)

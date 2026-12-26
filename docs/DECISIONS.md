@@ -71,6 +71,16 @@ Format: **Context** (why it came up), **Decision**, **Consequences**.
 - **Decision:** Push-to-talk voice notes up to 30 seconds, sent to `POST /speech-to-text` with `saaras:v4` and `language_code="unknown"`.
 - **Consequences:** No live barge-in conversation. Could upgrade to the realtime WebSocket later.
 
+## D015: Reasoning on for the dispatcher, off elsewhere
+- **Context:** Day-1 smoke tests: reasoning `low` gave 11/12 correct tool choices vs 9/12 off; browser steps were 5/5 either way with the tuned prompt; reasoning can occasionally add 10 s+ of latency.
+- **Decision:** Dispatcher uses `reasoning_effort="low"`. Browser sub-agent, router, extractor, triage and summaries use `"none"`. Revisit the browser agent if real-site accuracy drops.
+- **Consequences:** `SarvamClient.chat(reasoning=...)` is the single switch; it sends `"none"` because `null` is ignored by the API.
+
+## D016: Web proxies /api to the backend; one cookie for both
+- **Context:** Avoid CORS and cookie headaches between Next.js (:3000) and FastAPI (:8000).
+- **Decision:** Next.js `rewrites` forwards `/api/*` to the API. The OAuth callback goes directly to the API (registered redirect URI) and sets an HTTP-only `ps_session` cookie for `localhost`, which browsers share across ports. The noVNC iframe loads from the API origin so its websocket hits FastAPI directly (Next rewrites don't proxy websockets).
+- **Consequences:** In production put web and API behind one domain (F042) so the same approach holds.
+
 ## D014: Stop before payment
 - **Context:** Payments need Stripe Link-style one-time cards (as Instinct/Muse do), out of scope.
 - **Decision:** The agent fills everything up to payment, then pauses with `request_access(payment)` so the user completes payment via take-over.

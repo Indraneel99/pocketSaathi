@@ -54,15 +54,27 @@ AGENTS.md            Instructions for coding agents working on this repo
 
 ## Getting started
 
-Setup instructions will be added as the scaffold lands (feature `F001`). Prerequisites:
+Prerequisites:
 
-- Docker + Docker Compose
+- Docker Desktop (running)
 - Python 3.12+ with [`uv`](https://docs.astral.sh/uv/)
 - Node.js 20+ with `pnpm`
 - A Sarvam API key ([dashboard](https://dashboard.sarvam.ai))
 - A Google Cloud project with an OAuth client. See [`docs/GOOGLE_SETUP.md`](docs/GOOGLE_SETUP.md).
 
-Copy `.env.example` to `.env` and fill in the values.
+```bash
+cp .env.example .env            # fill in keys; generate SESSION_SECRET and TOKEN_ENCRYPTION_KEY as noted inside
+cd services/api && uv sync && cd ../..
+cd apps/web && pnpm install && cd ../..
+
+make db                         # Postgres + pgvector
+make migrate                    # create tables
+make computer-image             # build the per-user agent computer image
+make api                        # backend on http://localhost:8000
+make web                        # frontend on http://localhost:3000
+```
+
+Other commands: `make test`, `make lint`, `make smoke` (live Sarvam model checks).
 
 ## Docs
 

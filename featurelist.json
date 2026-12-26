@@ -1,8 +1,12 @@
 {
   "project": "pocketSaathi",
   "description": "Source of truth for scope and status. Agents: set status to in_progress when starting a feature and complete only when every acceptance criterion is verified. Always update notes. See AGENTS.md section 4.",
-  "last_updated": "2026-12-25",
-  "status_values": ["incomplete", "in_progress", "complete"],
+  "last_updated": "2026-12-26",
+  "status_values": [
+    "incomplete",
+    "in_progress",
+    "complete"
+  ],
   "priority_values": {
     "P0": "Required for the demo",
     "P1": "Important, do if time allows on its day",
@@ -15,7 +19,7 @@
       "phase": "foundation",
       "day": 1,
       "priority": "P0",
-      "status": "incomplete",
+      "status": "in_progress",
       "description": "Create the repo layout (apps/web, services/api, sandbox/computer) and a docker-compose file for local development.",
       "implementation": [
         "apps/web: create Next.js app (App Router, TypeScript, Tailwind, ESLint) with pnpm; add shadcn/ui.",
@@ -31,7 +35,7 @@
         "ruff and pytest run cleanly on the empty project."
       ],
       "depends_on": [],
-      "notes": ""
+      "notes": "Done: apps/web (Next.js 16.5, Tailwind 4, pnpm), services/api (uv, FastAPI, GET /api/health, ruff + pytest), docker-compose.yml (pgvector/pgvector:pg16), root Makefile. Verified: ruff clean, 13 tests pass, tsc + eslint clean. Remaining: verify `docker compose up -d db` and pnpm dev once Docker Desktop runs (it quit on launch on 2026-12-26, needs user action)."
     },
     {
       "id": "F002",
@@ -39,7 +43,7 @@
       "phase": "foundation",
       "day": 1,
       "priority": "P0",
-      "status": "incomplete",
+      "status": "complete",
       "description": "Typed settings loaded from environment, matching .env.example.",
       "implementation": [
         "services/api/app/config.py using pydantic-settings; every variable in .env.example has a field.",
@@ -51,8 +55,10 @@
         "App starts with a filled .env and refuses to start with a clear error when SARVAM_API_KEY is missing.",
         ".env is gitignored; .env.example is up to date."
       ],
-      "depends_on": ["F001"],
-      "notes": ""
+      "depends_on": [
+        "F001"
+      ],
+      "notes": "app/config.py (pydantic-settings, reads repo-root .env). Verified: starting with empty SARVAM_API_KEY raises a validation error naming sarvam_api_key. LANGUAGE_VOICES parsed from JSON."
     },
     {
       "id": "F003",
@@ -60,7 +66,7 @@
       "phase": "foundation",
       "day": 1,
       "priority": "P0",
-      "status": "incomplete",
+      "status": "in_progress",
       "description": "SQLAlchemy 2 models and Alembic migrations for the data model in docs/ARCHITECTURE.md section 11.",
       "implementation": [
         "Tables: users, oauth_tokens, computers, folders, chats, messages, tasks, task_steps, approvals, grants, memories, email_index, suggestions, activity_log.",
@@ -73,8 +79,11 @@
         "alembic upgrade head creates all tables on a fresh database; alembic downgrade base works.",
         "A test inserts a memory with a 768-d vector and retrieves it by nearest-neighbour query."
       ],
-      "depends_on": ["F001", "F002"],
-      "notes": ""
+      "depends_on": [
+        "F001",
+        "F002"
+      ],
+      "notes": "BLOCKED: Docker not running. Done: all 14 tables in app/models.py (vector(768) + HNSW inner-product indexes), async session in app/db.py, Alembic initialised (alembic/env.py wired to settings + metadata). Remaining: start db, `uv run alembic revision --autogenerate -m initial`, add `op.execute('CREATE EXTENSION IF NOT EXISTS vector')` at the top of upgrade() and `import pgvector.sqlalchemy` in the migration, upgrade/downgrade test, NN query test."
     },
     {
       "id": "F004",
@@ -82,7 +91,7 @@
       "phase": "foundation",
       "day": 1,
       "priority": "P0",
-      "status": "incomplete",
+      "status": "complete",
       "description": "One module that wraps all Sarvam calls used by the app: chat with tools, structured output, STT, TTS, embeddings, language ID.",
       "implementation": [
         "Read docs/SARVAM_API_NOTES.md and the linked docs before writing code; install the latest sarvamai SDK (check version, do not pin from memory).",
@@ -95,8 +104,10 @@
         "Unit tests with mocked HTTP cover tool-call parsing, structured output parsing, prefix handling for embeddings and error mapping.",
         "Live call script (F005) succeeds for every function."
       ],
-      "depends_on": ["F002"],
-      "notes": ""
+      "depends_on": [
+        "F002"
+      ],
+      "notes": "app/sarvam/client.py: chat (tools, json_schema, reasoning on/off), chat_json (retries invalid JSON), stt, tts, embed (prefixes, httpx since SDK lacks embeddings), identify_language. Retries 429/5xx, OutOfCreditsError on 402, no retry on 403. Verified: unit tests (tests/test_sarvam_client.py) + live calls. IMPORTANT finding: reasoning_effort null does not disable reasoning; client sends \"none\"."
     },
     {
       "id": "F005",
@@ -104,7 +115,7 @@
       "phase": "foundation",
       "day": 1,
       "priority": "P0",
-      "status": "incomplete",
+      "status": "complete",
       "description": "Validate on day 1 that sarvam-105b can do what the design needs, in all 4 languages, before building on top of it.",
       "implementation": [
         "scripts/smoke_sarvam.py: tool calling with 3 fake tools (gmail_search, calendar_create_event, ask_user) given requests in English, Hindi, Telugu and Tamil; check correct tool and English arguments are chosen.",
@@ -119,8 +130,10 @@
         "Tool selection correct for at least 10 of 12 test prompts; if lower, prompt changes or design adjustments are logged in DECISIONS.md.",
         "Speaker IDs for en-IN, hi-IN, te-IN, ta-IN chosen and written to .env.example LANGUAGE_VOICES."
       ],
-      "depends_on": ["F004"],
-      "notes": ""
+      "depends_on": [
+        "F004"
+      ],
+      "notes": "scripts/smoke_sarvam.py. Results (2026-12-26): tool selection 11/12 with reasoning low (9/12 off); browser scripted steps 5/5 both modes after adding app/prompts/browser_agent.md rules; TTS->STT round trip correct language for all 4; embeddings retrieval 3/3. Voices chosen and written to .env.example. Details in docs/SARVAM_API_NOTES.md."
     },
     {
       "id": "F006",
@@ -128,7 +141,7 @@
       "phase": "foundation",
       "day": 1,
       "priority": "P0",
-      "status": "incomplete",
+      "status": "in_progress",
       "description": "Sign in with Google requesting Gmail and Calendar scopes, store encrypted refresh tokens, create a session.",
       "implementation": [
         "Follow docs/GOOGLE_SETUP.md for the Cloud project and scopes (openid, email, profile, gmail.modify, calendar.events).",
@@ -142,8 +155,10 @@
         "Refresh token is not stored in plaintext anywhere (DB, logs).",
         "Expired/revoked token results in a clear 'reconnect Google' state instead of a crash."
       ],
-      "depends_on": ["F003"],
-      "notes": ""
+      "depends_on": [
+        "F003"
+      ],
+      "notes": "Code done: app/auth/google.py (flow with PKCE, scopes, id_token verify, get_google_credentials marks expired on invalid_grant), app/auth/routes.py (/api/auth/google/start, /callback with scope check + encrypted refresh token + default folders + background computer provisioning, /logout, GET/PATCH /api/me), app/security.py (Fernet, signed session + oauth-state cookies). Unit tests for security pass. Remaining: needs DB (F003) and the user to configure the reused GCP OAuth client (redirect URI http://localhost:8000/api/auth/google/callback, Gmail + Calendar APIs enabled, scopes, test user indraneelkumar3@gmail.com), then manual sign-in test."
     },
     {
       "id": "F007",
@@ -151,7 +166,7 @@
       "phase": "foundation",
       "day": 1,
       "priority": "P0",
-      "status": "incomplete",
+      "status": "in_progress",
       "description": "Docker image for the per-user computer: headed Chromium on a virtual display, live view via noVNC, CDP for Playwright.",
       "implementation": [
         "sandbox/computer/Dockerfile based on a slim Debian/Ubuntu image with Chromium (or Playwright's Chromium), Xvfb, a lightweight window manager (fluxbox), x11vnc, noVNC + websockify, supervisord.",
@@ -165,8 +180,10 @@
         "A Python Playwright script connects with connect_over_cdp and navigates to a page, visible in noVNC.",
         "Restarting the container with the same volume keeps cookies (stays logged into a test site)."
       ],
-      "depends_on": ["F001"],
-      "notes": ""
+      "depends_on": [
+        "F001"
+      ],
+      "notes": "BLOCKED: Docker not running. Done: sandbox/computer/Dockerfile (debian bookworm, chromium, Xvfb, fluxbox, x11vnc, noVNC, socat CDP forward 9223->9222, Noto fonts for Indic scripts, en_IN locale, Asia/Kolkata), supervisord.conf, start-chromium.sh (persistent /profile, clears stale Singleton locks). Remaining: `make computer-image`, check noVNC at :6080, Playwright connect_over_cdp test, cookie persistence across restart."
     },
     {
       "id": "F008",
@@ -174,7 +191,7 @@
       "phase": "foundation",
       "day": 1,
       "priority": "P0",
-      "status": "incomplete",
+      "status": "in_progress",
       "description": "Backend service that creates, starts, stops and health-checks one computer container per user.",
       "implementation": [
         "services/api/app/computer/provisioner.py using the Docker SDK for Python.",
@@ -189,8 +206,11 @@
         "Idle container is stopped and restarted on next use with cookies intact.",
         "Live view works in the browser through the API proxy."
       ],
-      "depends_on": ["F003", "F007"],
-      "notes": ""
+      "depends_on": [
+        "F003",
+        "F007"
+      ],
+      "notes": "BLOCKED: Docker not running. Done: app/computer/provisioner.py (Docker SDK, per-user container + volume, isolated bridge network with ICC off, ports bound to 127.0.0.1, CDP health wait, idle reaper loop, delete), app/computer/routes.py (GET /api/computer, POST /start, /restart, noVNC static + websocket proxy authenticated by session cookie). Web /app page shows status, live view iframe and take-over toggle. Remaining: end-to-end test once Docker + DB run."
     },
     {
       "id": "F009",
@@ -210,7 +230,9 @@
         "Sending a message returns immediately; the assistant reply arrives as a message.created event.",
         "Reconnecting WebSocket client can resync by fetching messages."
       ],
-      "depends_on": ["F006"],
+      "depends_on": [
+        "F006"
+      ],
       "notes": ""
     },
     {
@@ -234,7 +256,10 @@
         "A request needing two tools (search email, then read thread) completes in one turn.",
         "Tool errors are surfaced to the model and handled without crashing the turn."
       ],
-      "depends_on": ["F004", "F009"],
+      "depends_on": [
+        "F004",
+        "F009"
+      ],
       "notes": ""
     },
     {
@@ -255,7 +280,10 @@
         "Search, read, draft and (after approval) send work against the demo Gmail account.",
         "gmail_send cannot execute without an approval record (verified by test)."
       ],
-      "depends_on": ["F006", "F013"],
+      "depends_on": [
+        "F006",
+        "F013"
+      ],
       "notes": ""
     },
     {
@@ -275,7 +303,10 @@
         "List, find free slots, create (after approval), update and delete work on the demo account.",
         "Created events show correct local time."
       ],
-      "depends_on": ["F006", "F013"],
+      "depends_on": [
+        "F006",
+        "F013"
+      ],
       "notes": ""
     },
     {
@@ -298,7 +329,10 @@
         "Deny returns 'denied by user' to the agent, which responds gracefully.",
         "allow_task lets subsequent same-tool calls in that task run without asking."
       ],
-      "depends_on": ["F003", "F009"],
+      "depends_on": [
+        "F003",
+        "F009"
+      ],
       "notes": ""
     },
     {
@@ -321,7 +355,10 @@
         "Cancel stops a running task within one step.",
         "Task completion produces a natural chat reply."
       ],
-      "depends_on": ["F003", "F009"],
+      "depends_on": [
+        "F003",
+        "F009"
+      ],
       "notes": ""
     },
     {
@@ -340,7 +377,10 @@
       "acceptance_criteria": [
         "Injection test email does not cause any external action; at most an approval card that the user can deny."
       ],
-      "depends_on": ["F010", "F011"],
+      "depends_on": [
+        "F010",
+        "F011"
+      ],
       "notes": ""
     },
     {
@@ -358,7 +398,10 @@
       "acceptance_criteria": [
         "Every external action in a demo run appears in the log with who approved it and when."
       ],
-      "depends_on": ["F013", "F014"],
+      "depends_on": [
+        "F013",
+        "F014"
+      ],
       "notes": ""
     },
     {
@@ -380,7 +423,9 @@
         "Observation for 3 real sites (e.g. a search engine, a form, an e-commerce listing) is readable and element ids map to the right elements.",
         "Each executor works and reports a clear error for stale or missing ids."
       ],
-      "depends_on": ["F008"],
+      "depends_on": [
+        "F008"
+      ],
       "notes": ""
     },
     {
@@ -402,7 +447,11 @@
         "Completes at least 2 of the 3 chosen demo browser tasks end to end on 3 consecutive runs.",
         "Hitting the step limit or a loop ends with a helpful message, never a silent hang."
       ],
-      "depends_on": ["F014", "F017", "F013"],
+      "depends_on": [
+        "F014",
+        "F017",
+        "F013"
+      ],
       "notes": ""
     },
     {
@@ -423,7 +472,9 @@
         "Visiting a site requiring login triggers a login request card instead of guessing credentials.",
         "Reaching a payment page always pauses with a payment card."
       ],
-      "depends_on": ["F018"],
+      "depends_on": [
+        "F018"
+      ],
       "notes": ""
     },
     {
@@ -444,7 +495,10 @@
         "User can log into a site via take-over and the agent continues the task logged in.",
         "Agent never sends input while the user is in control."
       ],
-      "depends_on": ["F008", "F019"],
+      "depends_on": [
+        "F008",
+        "F019"
+      ],
       "notes": ""
     },
     {
@@ -464,7 +518,10 @@
         "Submitting a test form always produces an approval card first.",
         "Denying stops the action and the agent reports back."
       ],
-      "depends_on": ["F013", "F018"],
+      "depends_on": [
+        "F013",
+        "F018"
+      ],
       "notes": ""
     },
     {
@@ -485,7 +542,10 @@
         "10 sample first messages across 4 languages are filed sensibly (at least 8 of 10 correct by manual review).",
         "User can move a chat and the move persists."
       ],
-      "depends_on": ["F004", "F009"],
+      "depends_on": [
+        "F004",
+        "F009"
+      ],
       "notes": ""
     },
     {
@@ -507,7 +567,11 @@
         "Changing a preference supersedes the old memory.",
         "No secrets stored in a test containing a fake OTP and card number."
       ],
-      "depends_on": ["F004", "F003", "F010"],
+      "depends_on": [
+        "F004",
+        "F003",
+        "F010"
+      ],
       "notes": ""
     },
     {
@@ -528,7 +592,9 @@
         "A fact saved in a Travel chat is used when booking a train from a new chat in the Travel folder.",
         "A Profile fact (address) is used to fill a form in a Jobs task."
       ],
-      "depends_on": ["F023"],
+      "depends_on": [
+        "F023"
+      ],
       "notes": ""
     },
     {
@@ -550,7 +616,11 @@
         "On the seeded demo account, onboarding completes in under 2 minutes and the greeting mentions real upcoming items.",
         "Email index rows are filed into sensible folders."
       ],
-      "depends_on": ["F006", "F022", "F024"],
+      "depends_on": [
+        "F006",
+        "F022",
+        "F024"
+      ],
       "notes": ""
     },
     {
@@ -570,7 +640,11 @@
         "A new chat appears under its auto-assigned folder within seconds.",
         "Editing and forgetting a memory is reflected in subsequent agent behaviour."
       ],
-      "depends_on": ["F022", "F023", "F036"],
+      "depends_on": [
+        "F022",
+        "F023",
+        "F036"
+      ],
       "notes": ""
     },
     {
@@ -590,7 +664,10 @@
       "acceptance_criteria": [
         "Messages in each of the 4 languages (native script and romanised Hindi) get replies in the same language."
       ],
-      "depends_on": ["F004", "F010"],
+      "depends_on": [
+        "F004",
+        "F010"
+      ],
       "notes": ""
     },
     {
@@ -610,7 +687,10 @@
         "Voice notes in all 4 languages are transcribed and answered.",
         "Recordings over 30 s are stopped automatically."
       ],
-      "depends_on": ["F009", "F027"],
+      "depends_on": [
+        "F009",
+        "F027"
+      ],
       "notes": ""
     },
     {
@@ -629,7 +709,10 @@
       "acceptance_criteria": [
         "Replies in each of the 4 languages play with a natural voice for that language."
       ],
-      "depends_on": ["F004", "F028"],
+      "depends_on": [
+        "F004",
+        "F028"
+      ],
       "notes": ""
     },
     {
@@ -648,7 +731,9 @@
       "acceptance_criteria": [
         "Switching UI language changes all static strings; cards appear in the selected language."
       ],
-      "depends_on": ["F036"],
+      "depends_on": [
+        "F036"
+      ],
       "notes": ""
     },
     {
@@ -668,7 +753,10 @@
       "acceptance_criteria": [
         "Sending an interview invite to the demo account creates a Jobs suggestion within one poll interval."
       ],
-      "depends_on": ["F025", "F010"],
+      "depends_on": [
+        "F025",
+        "F010"
+      ],
       "notes": ""
     },
     {
@@ -687,7 +775,10 @@
       "acceptance_criteria": [
         "'Brief me now' produces an accurate briefing in the selected language with audio."
       ],
-      "depends_on": ["F010", "F029"],
+      "depends_on": [
+        "F010",
+        "F029"
+      ],
       "notes": ""
     },
     {
@@ -705,7 +796,10 @@
       "acceptance_criteria": [
         "Creating an overlapping event shows a conflict warning on the approval card."
       ],
-      "depends_on": ["F012", "F031"],
+      "depends_on": [
+        "F012",
+        "F031"
+      ],
       "notes": ""
     },
     {
@@ -723,7 +817,9 @@
       "acceptance_criteria": [
         "Sign-in from the landing page lands the user in onboarding (first time) or the app."
       ],
-      "depends_on": ["F006"],
+      "depends_on": [
+        "F006"
+      ],
       "notes": ""
     },
     {
@@ -742,7 +838,10 @@
       "acceptance_criteria": [
         "New user goes from sign-in to greeting without manual refresh."
       ],
-      "depends_on": ["F025", "F034"],
+      "depends_on": [
+        "F025",
+        "F034"
+      ],
       "notes": ""
     },
     {
@@ -761,7 +860,9 @@
       "acceptance_criteria": [
         "All realtime events render without page refresh; layout works at 1280px and on a narrow window."
       ],
-      "depends_on": ["F009"],
+      "depends_on": [
+        "F009"
+      ],
       "notes": ""
     },
     {
@@ -781,7 +882,11 @@
       "acceptance_criteria": [
         "Each card type works end to end and reflects its final state after action."
       ],
-      "depends_on": ["F013", "F019", "F036"],
+      "depends_on": [
+        "F013",
+        "F019",
+        "F036"
+      ],
       "notes": ""
     },
     {
@@ -799,7 +904,11 @@
       "acceptance_criteria": [
         "A live browser task shows steps appearing in real time."
       ],
-      "depends_on": ["F014", "F016", "F036"],
+      "depends_on": [
+        "F014",
+        "F016",
+        "F036"
+      ],
       "notes": ""
     },
     {
@@ -817,7 +926,10 @@
       "acceptance_criteria": [
         "Delete removes everything and signs the user out; signing in again starts fresh onboarding."
       ],
-      "depends_on": ["F036", "F008"],
+      "depends_on": [
+        "F036",
+        "F008"
+      ],
       "notes": ""
     },
     {
@@ -836,7 +948,11 @@
       "acceptance_criteria": [
         "Full demo runs 3 times in a row without manual fixes."
       ],
-      "depends_on": ["F018", "F025", "F037"],
+      "depends_on": [
+        "F018",
+        "F025",
+        "F037"
+      ],
       "notes": ""
     },
     {
@@ -855,7 +971,10 @@
       "acceptance_criteria": [
         "Simulated failures (bad Sarvam key, stopped container, revoked Google token) each show a clear message and recovery path."
       ],
-      "depends_on": ["F010", "F018"],
+      "depends_on": [
+        "F010",
+        "F018"
+      ],
       "notes": ""
     },
     {
@@ -874,7 +993,9 @@
       "acceptance_criteria": [
         "A test user can sign in and run a demo scenario on the public URL."
       ],
-      "depends_on": ["F040"],
+      "depends_on": [
+        "F040"
+      ],
       "notes": ""
     },
     {
@@ -893,7 +1014,9 @@
       "acceptance_criteria": [
         "Video recorded and linked; README complete; submission form filled."
       ],
-      "depends_on": ["F040"],
+      "depends_on": [
+        "F040"
+      ],
       "notes": ""
     }
   ]

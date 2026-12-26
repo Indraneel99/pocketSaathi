@@ -4,8 +4,8 @@ Running log of work on pocketSaathi. Newest session at the top. Every agent sess
 
 ## Current status
 
-- **Phase:** Planning complete. Implementation not started.
-- **Next feature:** `F001` (monorepo scaffold and docker-compose), then `F004`/`F005` (Sarvam client + smoke tests; validates the biggest risk).
+- **Phase:** Day 1 in progress. F002, F004, F005 complete; F001, F003, F006, F007, F008 coded but blocked on Docker Desktop not starting.
+- **Next steps:** start Docker → `make db` → generate initial migration (F003 notes) → `make computer-image` → run API + web → sign in → verify F006/F007/F008 acceptance criteria. Then Day 2 (F009+).
 - **Hackathon timeline:** 5 days. Day plan is in `docs/ARCHITECTURE.md` section 11 and in each feature's `day` field.
 - **Known risks:**
   - Sarvam 105B reliability on multi-step browser control. Mitigation: text-based page observation, step limits, stop-and-ask behaviour, Gmail/Calendar via APIs not the browser. Validate on Day 1 (`F005`).
@@ -28,6 +28,22 @@ Template (copy for each session):
 - **Blockers / notes for next agent:**
   - ...
 -->
+
+### 2026-12-26: Day 1 foundations
+- **Agent:** Claude (Grok Build)
+- **Features worked on:** F001 (in_progress), F002 (complete), F003 (in_progress), F004 (complete), F005 (complete), F006 (in_progress), F007 (in_progress), F008 (in_progress)
+- **Done:**
+  - Backend scaffold (`services/api`, uv, FastAPI), config, all DB models, Alembic init, Sarvam client, Google OAuth routes, security helpers, computer provisioner + noVNC proxy.
+  - Agent computer image definition (`sandbox/computer`).
+  - Web scaffold (`apps/web`, Next.js 16.5): landing with Google sign-in, onboarding language picker, `/app` with computer status and live view.
+  - Day-1 model validation: Sarvam 105B is viable (see `docs/SARVAM_API_NOTES.md`). Browser agent prompt saved in `services/api/app/prompts/browser_agent.md`.
+- **Verified by:** `make test` (13 passed), ruff clean, `tsc` + eslint clean, live `make smoke`.
+- **Next steps:** see Current status.
+- **Blockers / notes for next agent:**
+  - Docker Desktop quits ~4 s after launch on this machine; user must open it and clear whatever prompt it shows.
+  - The Google OAuth client is reused from an older project. User must add redirect URI `http://localhost:8000/api/auth/google/callback`, enable Gmail API + Calendar API, add scopes `gmail.modify` + `calendar.events`, and add `indraneelkumar3@gmail.com` as a test user (see `docs/GOOGLE_SETUP.md`).
+  - `reasoning_effort: null` does not disable Sarvam reasoning; use `"none"` (already handled in the client).
+  - Next.js 16 has breaking changes vs older versions; read `apps/web/node_modules/next/dist/docs/` before writing web code (`apps/web/AGENTS.md`). `PageProps`/`LayoutProps` types come from `pnpm exec next typegen`.
 
 ### 2026-12-25: Planning and repo setup
 - **Agent:** Claude (Grok Build)

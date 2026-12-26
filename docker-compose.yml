@@ -1,0 +1,25 @@
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: pocketsaathi
+      POSTGRES_PASSWORD: pocketsaathi
+      POSTGRES_DB: pocketsaathi
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pocketsaathi"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  # Built once and started per user by the API (services/api/app/computer/provisioner.py).
+  computer-image:
+    build: ./sandbox/computer
+    image: pocketsaathi-computer:latest
+    profiles: ["build"]
+
+volumes:
+  pgdata:
