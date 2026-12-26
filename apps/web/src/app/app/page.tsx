@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 
@@ -65,6 +66,9 @@ export default function AppHome() {
         <span className="font-medium text-accent">pocketSaathi</span>
         <div className="flex items-center gap-4 text-sm">
           {!me.google_connected && <span className="text-red-700">Google disconnected, sign in again</span>}
+          <Link href="/demo" className="text-accent underline">
+            Sarvam live demo
+          </Link>
           <span className="text-muted">{me.email}</span>
           <form action="/api/auth/logout" method="post">
             <button className="text-muted underline">Sign out</button>

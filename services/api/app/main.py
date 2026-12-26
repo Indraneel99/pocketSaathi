@@ -13,6 +13,7 @@ from app.computer.provisioner import idle_reaper_loop
 from app.computer.routes import router as computer_router
 from app.config import get_settings
 from app.db import engine
+from app.demo.routes import router as demo_router
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 logging.getLogger("httpx").setLevel(logging.WARNING)
@@ -38,6 +39,7 @@ app.add_middleware(
 )
 app.include_router(auth_router)
 app.include_router(computer_router)
+app.include_router(demo_router)
 
 
 @app.get("/api/health")

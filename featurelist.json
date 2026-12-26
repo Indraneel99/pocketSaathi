@@ -1018,6 +1018,30 @@
         "F040"
       ],
       "notes": ""
+    },
+    {
+      "id": "F044",
+      "title": "Sarvam live pipeline demo page",
+      "phase": "demo",
+      "day": 1,
+      "priority": "P1",
+      "status": "complete",
+      "description": "A /demo page that runs one typed or spoken request through every Sarvam model the product uses and shows each step with model name, latency and output. Built for the hackathon checkpoint recording.",
+      "implementation": [
+        "services/api/app/demo/routes.py: POST /api/demo/run (auth required, text or audio form field). Steps: saaras:v4 STT or text-lid, embeddinggemma-2 folder routing, sarvam-105b tool-calling plan (preview tools, nothing executed), sarvam-105b reply in the user's language, bulbul:v4-flash TTS.",
+        "Prompts in app/prompts/demo_planner.md and demo_reply.md.",
+        "apps/web/src/app/demo/page.tsx: text input, push-to-talk recording, example chips in 4 languages, step cards, auto-playing reply audio. Linked from /app header."
+      ],
+      "acceptance_criteria": [
+        "Typed requests in en/hi/te/ta produce all five steps with correct language, sensible folder and tool.",
+        "A voice note is transcribed and goes through the same pipeline.",
+        "No tool is executed against the user's accounts."
+      ],
+      "depends_on": [
+        "F004",
+        "F006"
+      ],
+      "notes": "Verified 2026-12-26 with a scripted signed-in test user against the live API: 4 typed requests (one per language) picked the expected tool and folder, about 3 s total each; Hindi voice note via saaras:v4 worked. The planner is a preview only and will be replaced by the real dispatcher (F0xx Day 2); the page stays as a demo/diagnostics view."
     }
   ]
 }
