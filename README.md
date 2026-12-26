@@ -67,7 +67,7 @@ cp .env.example .env            # fill in keys; generate SESSION_SECRET and TOKE
 cd services/api && uv sync && cd ../..
 cd apps/web && pnpm install && cd ../..
 
-make db                         # Postgres + pgvector
+make db                         # Postgres + pgvector (brew install postgresql@18 pgvector, or Docker)
 make migrate                    # create tables
 make computer-image             # build the per-user agent computer image
 make api                        # backend on http://localhost:8000

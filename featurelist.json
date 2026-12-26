@@ -19,7 +19,7 @@
       "phase": "foundation",
       "day": 1,
       "priority": "P0",
-      "status": "in_progress",
+      "status": "complete",
       "description": "Create the repo layout (apps/web, services/api, sandbox/computer) and a docker-compose file for local development.",
       "implementation": [
         "apps/web: create Next.js app (App Router, TypeScript, Tailwind, ESLint) with pnpm; add shadcn/ui.",
@@ -35,7 +35,7 @@
         "ruff and pytest run cleanly on the empty project."
       ],
       "depends_on": [],
-      "notes": "Done: apps/web (Next.js 16.5, Tailwind 4, pnpm), services/api (uv, FastAPI, GET /api/health, ruff + pytest), docker-compose.yml (pgvector/pgvector:pg16), root Makefile. Verified: ruff clean, 13 tests pass, tsc + eslint clean. Remaining: verify `docker compose up -d db` and pnpm dev once Docker Desktop runs (it quit on launch on 2026-12-26, needs user action)."
+      "notes": "Done: apps/web (Next.js 16.5, Tailwind 4, pnpm), services/api (uv, FastAPI, GET /api/health, ruff + pytest), root Makefile. DB runs as Homebrew postgresql@18 + pgvector 1.0 (D017); docker-compose.yml db service kept as a fallback and `make db` picks whichever is available. Verified 2026-12-26: /api/health returns {status: ok, db: ok}, pnpm dev serves :3000 and proxies /api, ruff clean, 14 tests pass."
     },
     {
       "id": "F002",
@@ -66,7 +66,7 @@
       "phase": "foundation",
       "day": 1,
       "priority": "P0",
-      "status": "in_progress",
+      "status": "complete",
       "description": "SQLAlchemy 2 models and Alembic migrations for the data model in docs/ARCHITECTURE.md section 11.",
       "implementation": [
         "Tables: users, oauth_tokens, computers, folders, chats, messages, tasks, task_steps, approvals, grants, memories, email_index, suggestions, activity_log.",
@@ -83,7 +83,7 @@
         "F001",
         "F002"
       ],
-      "notes": "BLOCKED: Docker not running. Done: all 14 tables in app/models.py (vector(768) + HNSW inner-product indexes), async session in app/db.py, Alembic initialised (alembic/env.py wired to settings + metadata). Remaining: start db, `uv run alembic revision --autogenerate -m initial`, add `op.execute('CREATE EXTENSION IF NOT EXISTS vector')` at the top of upgrade() and `import pgvector.sqlalchemy` in the migration, upgrade/downgrade test, NN query test."
+      "notes": "alembic/versions/88d5936f8c4b_initial_schema.py creates the vector extension, all 14 tables and HNSW inner-product indexes. Verified: upgrade head, downgrade base, upgrade head again. tests/test_db.py inserts 768-d memories and retrieves the nearest neighbour (skips if the DB is down), and checks default folder seeding is idempotent."
     },
     {
       "id": "F004",
@@ -158,7 +158,7 @@
       "depends_on": [
         "F003"
       ],
-      "notes": "Code done: app/auth/google.py (flow with PKCE, scopes, id_token verify, get_google_credentials marks expired on invalid_grant), app/auth/routes.py (/api/auth/google/start, /callback with scope check + encrypted refresh token + default folders + background computer provisioning, /logout, GET/PATCH /api/me), app/security.py (Fernet, signed session + oauth-state cookies). Unit tests for security pass. Remaining: needs DB (F003) and the user to configure the reused GCP OAuth client (redirect URI http://localhost:8000/api/auth/google/callback, Gmail + Calendar APIs enabled, scopes, test user indraneelkumar3@gmail.com), then manual sign-in test."
+      "notes": "Code done: app/auth/google.py (flow with PKCE, scopes, id_token verify, get_google_credentials marks expired on invalid_grant), app/auth/routes.py (/api/auth/google/start, /callback with scope check + encrypted refresh token + default folders + background computer provisioning, /logout, GET/PATCH /api/me), app/security.py (Fernet, signed session + oauth-state cookies). Unit tests for security pass. GCP client configured by the user (2026-12-26); /api/auth/google/start redirects correctly via the web proxy. Remaining: manual sign-in with indraneelkumar3@gmail.com, then GET /api/me."
     },
     {
       "id": "F007",
@@ -166,7 +166,7 @@
       "phase": "foundation",
       "day": 1,
       "priority": "P0",
-      "status": "in_progress",
+      "status": "complete",
       "description": "Docker image for the per-user computer: headed Chromium on a virtual display, live view via noVNC, CDP for Playwright.",
       "implementation": [
         "sandbox/computer/Dockerfile based on a slim Debian/Ubuntu image with Chromium (or Playwright's Chromium), Xvfb, a lightweight window manager (fluxbox), x11vnc, noVNC + websockify, supervisord.",
@@ -183,7 +183,7 @@
       "depends_on": [
         "F001"
       ],
-      "notes": "BLOCKED: Docker not running. Done: sandbox/computer/Dockerfile (debian bookworm, chromium, Xvfb, fluxbox, x11vnc, noVNC, socat CDP forward 9223->9222, Noto fonts for Indic scripts, en_IN locale, Asia/Kolkata), supervisord.conf, start-chromium.sh (persistent /profile, clears stale Singleton locks). Remaining: `make computer-image`, check noVNC at :6080, Playwright connect_over_cdp test, cookie persistence across restart."
+      "notes": "sandbox/computer (debian bookworm, chromium, Xvfb, fluxbox, x11vnc, noVNC, socat CDP forward 9223->9222, Noto fonts, en_IN, Asia/Kolkata). Build with `make computer-image` (uses Docker Desktop's desktop-linux builder when present; a stale default buildx builder hung the build). Verified: noVNC vnc.html 200, Playwright connect_over_cdp navigates and screenshots, Hindi/Telugu/Tamil render. Cookies persist across restart only if Chromium exits cleanly, so the provisioner sends CDP Browser.close before stopping (D018)."
     },
     {
       "id": "F008",
@@ -210,7 +210,7 @@
         "F003",
         "F007"
       ],
-      "notes": "BLOCKED: Docker not running. Done: app/computer/provisioner.py (Docker SDK, per-user container + volume, isolated bridge network with ICC off, ports bound to 127.0.0.1, CDP health wait, idle reaper loop, delete), app/computer/routes.py (GET /api/computer, POST /start, /restart, noVNC static + websocket proxy authenticated by session cookie). Web /app page shows status, live view iframe and take-over toggle. Remaining: end-to-end test once Docker + DB run."
+      "notes": "app/computer/provisioner.py + routes.py. Verified with a scripted test user: cold start 2.5 s, warm start 2.2 s, cookie survives stop/start (graceful Browser.close before docker stop), delete removes container + volume. Remaining: live view through the API proxy and 'second sign-in reuses container' with a real Google sign-in."
     },
     {
       "id": "F009",

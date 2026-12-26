@@ -1,10 +1,13 @@
 .PHONY: db computer-image migrate api web test lint smoke
 
-db:            ## Start Postgres + pgvector
-	docker compose up -d db
+# Docker Desktop's own builder; avoids a stale default buildx builder hanging the build.
+BUILDER ?= $(shell docker buildx ls 2>/dev/null | grep -q '^desktop-linux' && echo desktop-linux)
+
+db:            ## Start Postgres + pgvector (Homebrew postgresql@18 if installed, else Docker)
+	@if brew list postgresql@18 >/dev/null 2>&1; then brew services start postgresql@18; else docker compose up -d db; fi
 
 computer-image: ## Build the per-user agent computer image
-	docker build -t pocketsaathi-computer:latest sandbox/computer
+	docker build $(if $(BUILDER),--builder $(BUILDER)) -t pocketsaathi-computer:latest sandbox/computer
 
 migrate:       ## Apply database migrations
 	cd services/api && uv run alembic upgrade head

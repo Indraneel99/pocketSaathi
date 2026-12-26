@@ -85,3 +85,13 @@ Format: **Context** (why it came up), **Decision**, **Consequences**.
 - **Context:** Payments need Stripe Link-style one-time cards (as Instinct/Muse do), out of scope.
 - **Decision:** The agent fills everything up to payment, then pauses with `request_access(payment)` so the user completes payment via take-over.
 - **Consequences:** Ticket booking demos end at the payment page.
+
+## D017: Native Homebrew Postgres 18 for local development
+- **Context:** On the dev Mac, Docker image pulls were unreliable on day 1, and Homebrew's pgvector 1.0 bottle only ships for postgresql@18/@19.
+- **Decision:** Run Postgres locally with `brew install postgresql@18 pgvector`. Keep the `pgvector/pgvector:pg16` compose service as a fallback; `make db` uses Homebrew if installed, otherwise Docker. The `pocketsaathi` role/db and `DATABASE_URL` are the same either way.
+- **Consequences:** Docker is only needed for the per-user computers. The first migration runs `CREATE EXTENSION IF NOT EXISTS vector`, which needs superuser on a fresh DB (create it once as the Homebrew superuser).
+
+## D018: Close Chromium gracefully before stopping a computer
+- **Context:** Chromium writes cookies to disk lazily (about every 30 s) and on clean exit. `docker stop` killed it before it flushed, so logins were lost after an idle stop (verified 2026-12-26).
+- **Decision:** `stop_computer` sends CDP `Browser.close` and waits briefly before `docker stop`.
+- **Consequences:** Sessions the user or agent logged into survive idle reaping and restarts. If the CDP call fails it logs a warning and stops anyway.

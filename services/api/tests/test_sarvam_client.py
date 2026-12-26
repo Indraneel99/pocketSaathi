@@ -61,7 +61,9 @@ def test_parse_chat_invalid_tool_arguments_kept():
 
 
 def test_structured_output_with_code_fence():
-    r = _parse_chat({"choices": [{"finish_reason": "stop", "message": {"content": '```json\n{"a": 1}\n```'}}]})
+    r = _parse_chat(
+        {"choices": [{"finish_reason": "stop", "message": {"content": '```json\n{"a": 1}\n```'}}]}
+    )
     assert r.json() == {"a": 1}
     assert _strip_code_fence('{"b": 2}') == '{"b": 2}'
 

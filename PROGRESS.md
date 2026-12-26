@@ -4,8 +4,8 @@ Running log of work on pocketSaathi. Newest session at the top. Every agent sess
 
 ## Current status
 
-- **Phase:** Day 1 in progress. F002, F004, F005 complete; F001, F003, F006, F007, F008 coded but blocked on Docker Desktop not starting.
-- **Next steps:** start Docker → `make db` → generate initial migration (F003 notes) → `make computer-image` → run API + web → sign in → verify F006/F007/F008 acceptance criteria. Then Day 2 (F009+).
+- **Phase:** Day 1 nearly done. F001–F005 and F007 complete. F006 and F008 are verified except for a real Google sign-in and the live view through the API proxy.
+- **Next steps:** sign in at http://localhost:3000 with the test user, check `/api/me`, the container starting, and the live view on `/app`. Then Day 2 (F009+).
 - **Hackathon timeline:** 5 days. Day plan is in `docs/ARCHITECTURE.md` section 11 and in each feature's `day` field.
 - **Known risks:**
   - Sarvam 105B reliability on multi-step browser control. Mitigation: text-based page observation, step limits, stop-and-ask behaviour, Gmail/Calendar via APIs not the browser. Validate on Day 1 (`F005`).
@@ -28,6 +28,21 @@ Template (copy for each session):
 - **Blockers / notes for next agent:**
   - ...
 -->
+
+### 2026-12-26: Day 1 infrastructure verified
+- **Agent:** Claude (Grok Build)
+- **Features worked on:** F001 (complete), F003 (complete), F007 (complete), F006 (in_progress), F008 (in_progress)
+- **Done:**
+  - Postgres moved to Homebrew postgresql@18 + pgvector 1.0 (D017). Role/db `pocketsaathi` created; `vector` extension created as superuser.
+  - Initial migration generated and applied; adds the vector extension. Upgrade/downgrade/upgrade verified.
+  - `tests/test_db.py`: nearest-neighbour memory query and idempotent folder seeding.
+  - Computer image built. Fixed lost cookies on stop by closing Chromium via CDP first (D018).
+  - Makefile: `db` picks Homebrew or Docker; `computer-image` uses the `desktop-linux` builder when present.
+- **Verified by:** 14 tests pass, ruff clean; scripted provisioner run (cold start 2.5 s, warm 2.2 s, cookie survives stop/start); noVNC page 200; Playwright via CDP; Indic fonts render; `/api/health` ok via the web proxy; Google start redirect has the right scopes and callback.
+- **Next steps:** real Google sign-in and live view check, then Day 2.
+- **Blockers / notes for next agent:**
+  - Docker's default buildx builder on this machine is `coogee-builder` (another project, stopped). Don't change it; the Makefile passes `--builder desktop-linux`.
+  - Docker SDK talks to `~/.docker/run/docker.sock` (handled in `provisioner._docker`).
 
 ### 2026-12-26: Day 1 foundations
 - **Agent:** Claude (Grok Build)

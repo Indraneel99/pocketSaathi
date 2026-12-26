@@ -42,7 +42,7 @@ If a feature is blocked, keep it `incomplete` or `in_progress` and start `notes`
 
 - **Frontend:** Next.js (App Router, TypeScript), Tailwind CSS, shadcn/ui, pnpm. Lives in `apps/web/`.
 - **Backend:** Python 3.12, FastAPI, SQLAlchemy 2 + Alembic, Pydantic v2, `uv` for dependencies. Lives in `services/api/`.
-- **Database:** Postgres 16 + pgvector.
+- **Database:** Postgres + pgvector (Homebrew postgresql@18 locally, or the pg16 Docker image).
 - **Background work:** in-process asyncio worker with task state persisted in Postgres, APScheduler for scheduled jobs. No Redis.
 - **Agent computer:** Docker image in `sandbox/computer/` (Chromium headed on Xvfb, noVNC for live view, Chrome DevTools Protocol exposed for Playwright). Backend drives it with Playwright `connect_over_cdp` and manages containers with the Docker SDK for Python.
 - **AI:** Sarvam APIs only (see below).
@@ -81,9 +81,9 @@ Project-specific rules (details in `docs/SARVAM_API_NOTES.md`):
 All via the root `Makefile`:
 
 ```bash
-make db              # docker compose up -d db (Postgres + pgvector)
+make db              # Homebrew postgresql@18 if installed, else docker compose (Postgres + pgvector), see D017
 make migrate         # alembic upgrade head
-make computer-image  # docker build -t pocketsaathi-computer:latest sandbox/computer
+make computer-image  # docker build (uses Docker Desktop's desktop-linux builder if present)
 make api             # uvicorn app.main:app --reload --port 8000
 make web             # pnpm dev (Next.js on :3000, proxies /api to :8000)
 make test            # backend pytest

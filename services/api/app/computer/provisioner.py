@@ -1,6 +1,8 @@
 """Lifecycle of the per-user agent computer (one Docker container + profile volume per user)."""
 
 import asyncio
+import contextlib
+import json
 import logging
 import os
 import uuid
@@ -9,6 +11,7 @@ from pathlib import Path
 
 import docker
 import httpx
+import websockets
 from docker.errors import APIError, ImageNotFound, NotFound
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -193,7 +196,26 @@ async def touch(session: AsyncSession, user_id: uuid.UUID) -> None:
         await session.commit()
 
 
+async def _close_browser_gracefully(cdp_port: int) -> None:
+    """Chromium only flushes cookies to disk periodically or on clean exit; a container stop
+    kills it too fast, so logins would be lost. Ask it to quit first."""
+    try:
+        async with httpx.AsyncClient(timeout=3.0) as http:
+            ws_url = (await http.get(f"http://127.0.0.1:{cdp_port}/json/version")).json()[
+                "webSocketDebuggerUrl"
+            ]
+        async with websockets.connect(ws_url, max_size=None) as ws:
+            await ws.send(json.dumps({"id": 1, "method": "Browser.close"}))
+            with contextlib.suppress(TimeoutError, websockets.ConnectionClosed):
+                await asyncio.wait_for(ws.recv(), timeout=5)
+        await asyncio.sleep(1.5)
+    except (httpx.HTTPError, OSError, KeyError, ValueError, websockets.WebSocketException):
+        log.warning("Graceful browser close failed on port %s", cdp_port, exc_info=True)
+
+
 async def stop_computer(session: AsyncSession, row: Computer) -> None:
+    if row.cdp_port:
+        await _close_browser_gracefully(row.cdp_port)
     await asyncio.to_thread(_stop_container, row.container_name)
     row.status = "stopped"
     row.cdp_port = None
