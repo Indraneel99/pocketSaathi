@@ -1,12 +1,14 @@
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.deps import current_user
 from app.chat.service import get_owned
+from app.computer.browser import screenshot_file
 from app.db import get_session
 from app.models import ActivityLog, Chat, Task, TaskStep, User
 from app.schemas import ActivityOut, TaskDetailOut, TaskOut, TaskStepOut
@@ -56,6 +58,23 @@ async def get_task(
     task_id: uuid.UUID, user: User = Depends(current_user), session: AsyncSession = Depends(get_session)
 ) -> TaskDetailOut:
     return await _detail(session, await get_owned(session, Task, task_id, user.id))
+
+
+@router.get("/tasks/{task_id}/screenshots/{name}")
+async def task_screenshot(
+    task_id: uuid.UUID,
+    name: str,
+    user: User = Depends(current_user),
+    session: AsyncSession = Depends(get_session),
+) -> FileResponse:
+    await get_owned(session, Task, task_id, user.id)
+    try:
+        path, _ = screenshot_file(task_id, name)
+    except ValueError as e:
+        raise HTTPException(404, "Not found") from e
+    if not path.is_file():
+        raise HTTPException(404, "Not found")
+    return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
 
 
 @router.post("/tasks/{task_id}/cancel", response_model=TaskOut)

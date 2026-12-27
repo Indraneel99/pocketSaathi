@@ -71,6 +71,27 @@ async def test_observation_lists_labelled_visible_elements(browser):
     assert "secret123" not in text
 
 
+async def test_popup_covering_the_page_is_reported(browser):
+    await browser.page.set_content(
+        """<button>Search</button><input aria-label="From">
+        <div style="position:fixed;inset:0;background:rgba(0,0,0,.5)">
+          <div role="dialog"><button aria-label="Confirmation. SafeValue must use [property]=binding">English</button></div>
+        </div>"""
+    )
+    obs = await browser.observe()
+    assert [(e.name, e.covered) for e in obs.elements] == [
+        ("Search", True),
+        ("From", True),
+        ("English", False),
+    ]
+    assert obs.has_popup
+    text = obs.render()
+    assert '"English"' in text and "(2 more elements are behind a popup" in text
+    assert '"Search"' not in text
+    r = await browser.execute({"action": "click", "id": 1})
+    assert not r["ok"] and "covered by another element" in r["error"]
+
+
 async def test_ids_point_at_the_listed_elements(browser):
     obs = await browser.observe()
     for el in obs.elements:
@@ -84,6 +105,13 @@ async def test_type_click_select_and_checkbox(browser):
     assert (await browser.execute({"action": "type", "id": frm, "text": "Hyderabad"}))["ok"]
     assert (await browser.execute({"action": "click", "id": search}))["ok"]
     assert await browser.page.text_content("#out") == "Searched Hyderabad"
+
+    assert (
+        await browser.execute(
+            {"action": "type", "id": _by_name(obs, "Journey date").id, "text": "2027-01-01"}
+        )
+    )["ok"]
+    assert await browser.page.eval_on_selector("input[type=date]", "e => e.value") == "2027-01-01"
 
     r = await browser.execute({"action": "select", "id": _by_name(obs, "Class").id, "text": "3A"})
     assert r["ok"], r
@@ -116,6 +144,60 @@ async def test_stale_id_after_page_change(browser):
     await browser.page.set_content("<button>Something else</button>")
     r = await browser.execute({"action": "type", "id": target, "text": "x"})
     assert not r["ok"] and "no longer on the page" in r["error"]
+
+
+async def test_rerendered_element_is_found_again(browser):
+    obs = await browser.observe()
+    target = _by_name(obs, "From station").id
+    await browser.page.evaluate(
+        "document.getElementById('from').replaceWith(document.getElementById('from').cloneNode())"
+    )
+    await browser.page.evaluate("document.getElementById('from').removeAttribute('data-ps-id')")
+    r = await browser.execute({"action": "type", "id": target, "text": "Pune"})
+    assert r["ok"]
+    assert await browser.page.input_value("#from") == "Pune"
+
+
+async def test_script_widgets_are_clickable_and_typing_fires_key_events(browser):
+    await browser.page.set_content(
+        """<span style="cursor:pointer">From</span><input id="q" aria-label="From" onkeyup="document.getElementById('list').style.display='block'">
+        <div id="list" class="autocomplete" style="display:none">
+          <div onmousedown="document.getElementById('q').value='Chennai Central'"><b>Chennai</b> Central MAS</div>
+          <div>Chennai Egmore MS</div>
+        </div>
+        <table><tr><td style="cursor:pointer" onclick="document.title='day 1'"><span>1</span></td></tr></table>
+        <div style="cursor:pointer;width:500px"><p>Just text inheriting the cursor</p></div>
+        <div onclick="void 0"><button>Real button</button></div>"""
+    )
+    obs = await browser.observe()
+    assert "Chennai Central MAS" not in [e.name for e in obs.elements]
+    assert (await browser.execute({"action": "type", "id": _by_name(obs, "From").id, "text": "Chennai"}))[
+        "ok"
+    ]
+
+    obs = await browser.observe()
+    assert [e.name for e in obs.elements if e.kind == "suggestion"] == [
+        "Chennai Central MAS",
+        "Chennai Egmore MS",
+    ]
+    assert [e.name for e in obs.elements if e.kind == "clickable"] == ["1", "Just text inheriting the cursor"]
+    assert [e.name for e in obs.elements if e.kind == "button"] == ["Real button"]
+
+    assert (await browser.execute({"action": "click", "id": _by_name(obs, "Chennai Central MAS").id}))["ok"]
+    assert await browser.page.input_value("#q") == "Chennai Central"
+
+    await browser.page.eval_on_selector("#q", "e => e.maxLength = 5")
+    r = await browser.execute({"action": "type", "id": _by_name(obs, "From").id, "text": "Chennai"})
+    assert "only kept 'Chenn'" in r["message"]
+    assert (await browser.execute({"action": "click", "id": _by_name(obs, "1").id}))["ok"]
+    assert await browser.page.title() == "day 1"
+
+
+async def test_close_other_tabs(browser):
+    await browser.context.new_page()
+    await browser.context.new_page()
+    assert await browser.close_other_tabs() == 2
+    assert browser.context.pages == [browser.page]
 
 
 async def test_scroll_press_key_wait_and_new_tab(browser):

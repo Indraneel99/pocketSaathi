@@ -30,6 +30,8 @@ class ToolContext:
     chat_id: uuid.UUID | None = None
     task_id: uuid.UUID | None = None
     language: str = "en-IN"
+    # The live app.computer.browser.Browser when a browser task runs the tool.
+    browser: Any = field(default=None, repr=False)
     _creds: Credentials | None = field(default=None, repr=False)
 
     async def google(self) -> Credentials:
@@ -53,6 +55,8 @@ class Tool:
     preview: Previewer | None = None
     # The tool shows something to the user and the dispatcher turn stops (ask_user, request_access).
     ends_turn: bool = False
+    # False for tools only task handlers call through the gate (e.g. browser_action).
+    for_dispatcher: bool = True
 
     def spec(self) -> dict[str, Any]:
         return {

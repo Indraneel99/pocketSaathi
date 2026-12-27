@@ -14,7 +14,9 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from app.sarvam import SarvamClient
+from app.agent.browser_agent import ACTION_SCHEMA  # noqa: E402
+from app.agent.browser_agent import PROMPT as BROWSER_PROMPT  # noqa: E402
+from app.sarvam import SarvamClient  # noqa: E402
 
 OUT = Path(__file__).resolve().parents[1] / "smoke_output"
 
@@ -126,32 +128,8 @@ TOOL_CASES = [
     ("ta-IN", "ஒரு மீட்டிங் வைக்கணும்", "ask_user"),
 ]
 
-BROWSER_ACTION_SCHEMA = {
-    "type": "object",
-    "properties": {
-        "thought": {"type": "string"},
-        "action": {
-            "type": "string",
-            "enum": [
-                "navigate",
-                "click",
-                "type",
-                "select",
-                "scroll",
-                "request_access",
-                "done",
-            ],
-        },
-        "id": {"type": ["integer", "null"]},
-        "text": {"type": ["string", "null"]},
-        "url": {"type": ["string", "null"]},
-        "irreversible": {"type": "boolean"},
-    },
-    "required": ["thought", "action", "id", "text", "url", "irreversible"],
-    "additionalProperties": False,
-}
-
-BROWSER_SYSTEM = (Path(__file__).resolve().parents[1] / "app/prompts/browser_agent.md").read_text()
+BROWSER_ACTION_SCHEMA = ACTION_SCHEMA
+BROWSER_SYSTEM = BROWSER_PROMPT.read_text().format(language_name="English")
 
 GOAL = "Find trains from Hyderabad to Chennai on 2027-01-01 and report the cheapest 3AC option."
 

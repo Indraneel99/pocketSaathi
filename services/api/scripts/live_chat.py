@@ -53,6 +53,15 @@ def _show(event: dict, t0: float) -> None:
         print(f"{stamp} {a['tool']} {a['status']}: {json.dumps(a['result'], ensure_ascii=False)[:400]}")
     elif event["type"] == "turn.status":
         print(f"{stamp} running={data['running']}")
+    elif event["type"] == "task.updated":
+        t = data["task"]
+        print(f"{stamp} task {t['id'][:8]} {t['status']} steps={t['step_count']} {t['error'] or ''}")
+    elif event["type"] == "task.step":
+        st = data["step"]
+        a, o = st["action"] or {}, st["outcome"] or {}
+        what = " ".join(str(a[k]) for k in ("action", "id", "text", "url") if a.get(k) is not None)
+        result = o.get("message") or o.get("error") or ""
+        print(f"{stamp}   step {st['index']}: {what[:140]} -> {result[:120]}")
 
 
 async def main() -> None:
@@ -83,12 +92,23 @@ async def main() -> None:
 
         deadline = time.monotonic() + args.timeout
         pending: set[str] = set()
+        tasks: dict[str, str] = {}  # browser tasks of this chat -> status
+        idle = False
         while time.monotonic() < deadline:
             event = json.loads(await asyncio.wait_for(ws.recv(), deadline - time.monotonic()))
             data = event["data"]
-            owner = (data.get("message") or data.get("approval") or data).get("chat_id")
+            if event["type"] == "task.step":
+                owner = chat_id if data["step"]["task_id"] in tasks else None
+            else:
+                owner = (data.get("message") or data.get("approval") or data.get("task") or data).get(
+                    "chat_id"
+                )
             if owner != chat_id:
                 continue
+            if event["type"] == "task.updated":
+                tasks[data["task"]["id"]] = data["task"]["status"]
+                if data["task"]["status"] in ("done", "failed"):
+                    idle = False  # the dispatcher replies with the outcome next
             _show(event, t0)
             if event["type"] == "approval.requested":
                 pending.add(data["approval"]["id"])
@@ -99,9 +119,12 @@ async def main() -> None:
                     print(f"         -> {args.approve}: HTTP {d.status_code}")
             elif event["type"] == "approval.resolved":
                 pending.discard(data["approval"]["id"])
-            elif event["type"] == "turn.status" and not data["running"] and data["chat_id"] == chat_id:
-                if not pending or not args.approve:
-                    break
+            elif event["type"] == "turn.status" and data["chat_id"] == chat_id:
+                idle = not data["running"]
+            active = [s for s in tasks.values() if s in ("queued", "running", "waiting_approval")]
+            waiting_user = "waiting_user" in tasks.values()
+            if idle and not active and (not pending or not args.approve or waiting_user):
+                break
         print("chat", chat_id)
 
 

@@ -151,7 +151,7 @@ class TaskRun:
         return await _chat_language(self.session, self.task.chat_id, self.user.default_language)
 
     async def gate(
-        self, tool: str, args: dict[str, Any], *, domain: str | None = None
+        self, tool: str, args: dict[str, Any], *, domain: str | None = None, browser: Any = None
     ) -> policy_gate.GateResult:
         """Run a tool through the policy gate with this task's grants. If it needs approval,
         the task pauses (waiting_approval) and resumes once the user decides; call
@@ -162,6 +162,7 @@ class TaskRun:
             chat_id=self.task.chat_id,
             task_id=self.task.id,
             language=await self.language(),
+            browser=browser,
         )
         result = await policy_gate.execute(ctx, tool, args, domain=domain)
         if result.status != "pending_approval":
@@ -212,13 +213,14 @@ class TaskRun:
                     language=language,
                     meta={**meta, "task_id": str(self.task.id)},
                 )
+        self._set_context(question={"kind": kind, "text": text})
         await self._pause("waiting_user", {"kind": kind, "text": text})
         raise TaskPaused()
 
     async def take_user_reply(self) -> str | None:
         reply = self.context.get("user_reply")
         if reply is not None:
-            self._set_context(user_reply=None)
+            self._set_context(user_reply=None, question=None)
             await self.session.commit()
         return reply
 

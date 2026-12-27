@@ -42,8 +42,11 @@ class Worker:
     def is_running(self, task_id: uuid.UUID) -> bool:
         return task_id in self._running
 
-    async def start(self) -> None:
-        await self.recover()
+    async def start(self, recover: bool = True) -> None:
+        """recover=False for a second process (e.g. a dev script) next to the API: recovering
+        would requeue tasks the API is still running."""
+        if recover:
+            await self.recover()
         self._loop_task = asyncio.create_task(self._loop())
 
     async def stop(self) -> None:

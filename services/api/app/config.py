@@ -48,6 +48,8 @@ class Settings(BaseSettings):
 
     dispatcher_max_iterations: int = 12
     browser_max_steps: int = 30
+    # Reasoning on every browser step is more reliable on complex sites but ~3x slower.
+    browser_reasoning: bool = False
     worker_max_concurrent: int = 3
 
     gmail_poll_minutes: int = 5

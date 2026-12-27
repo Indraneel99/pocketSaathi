@@ -20,9 +20,11 @@ from app.chat.service import add_message
 from app.config import get_settings
 from app.db import SessionLocal
 from app.language import LANGUAGE_NAMES
-from app.models import Approval, Chat, Message, User
+from app.models import Approval, Chat, Message, Task, User
 from app.sarvam import get_sarvam
+from app.tools import computer  # noqa: F401  (registers browser task tools and the task kind)
 from app.tools.base import ToolContext
+from app.worker.base import ACTIVE
 
 log = logging.getLogger(__name__)
 
@@ -30,6 +32,7 @@ PROMPTS = Path(__file__).resolve().parent.parent / "prompts"
 HISTORY_LIMIT = 40
 PENDING_RESULT = "Waiting for the user to approve this action on an approval card."
 NO_MEMORIES = "  (nothing saved yet)"
+NO_TASKS = "  (none)"
 # Task outcomes reach the model as a user-role turn; the prefix keeps them from reading as the user's words.
 EVENT_PREFIX = (
     "[Automatic notice from pocketSaathi, not written by the user] A background task finished. "
@@ -48,7 +51,20 @@ STEP_LIMIT_NOTE = (
 )
 
 
-def system_prompt(user: User, language: str, memories: list[str] | None = None) -> str:
+def task_lines(tasks: list[Task]) -> list[str]:
+    lines = []
+    for t in tasks:
+        line = f'  - task {t.id}: "{t.goal}", status {t.status}, {t.step_count} steps'
+        question = (t.context or {}).get("question")
+        if t.status == "waiting_user" and question:
+            line += f", waiting for the user ({question.get('kind')}): {question.get('text')}"
+        lines.append(line)
+    return lines
+
+
+def system_prompt(
+    user: User, language: str, memories: list[str] | None = None, tasks: list[str] | None = None
+) -> str:
     tz = ZoneInfo(user.timezone)
     now = datetime.now(tz)
     example = (now + timedelta(days=1)).replace(hour=15, minute=0, second=0, microsecond=0)
@@ -61,10 +77,12 @@ def system_prompt(user: User, language: str, memories: list[str] | None = None) 
             now=now.strftime("%Y-%m-%d %H:%M"),
             weekday=now.strftime("%A"),
             tomorrow=(now + timedelta(days=1)).strftime("%Y-%m-%d (%A)"),
+            next_days=", ".join((now + timedelta(days=d)).strftime("%A %Y-%m-%d") for d in range(1, 8)),
             timezone=user.timezone,
             example_time=example.strftime("%Y-%m-%dT%H:%M"),
             reply_language=LANGUAGE_NAMES.get(language, "English"),
             memories="\n".join(f"  - {m}" for m in memories) if memories else NO_MEMORIES,
+            tasks="\n".join(tasks) if tasks else NO_TASKS,
         )
     )
 
@@ -128,11 +146,16 @@ async def run_turn(chat_id: uuid.UUID) -> None:
 
 async def _loop(session: AsyncSession, user: User, chat: Chat) -> None:
     sarvam = get_sarvam()
-    specs = [t.spec() for t in tools.REGISTRY.values()]
+    specs = [t.spec() for t in tools.REGISTRY.values() if t.for_dispatcher]
     rows = await _recent(session, chat.id)
     language = reply_language(rows, user.default_language)
     ctx = ToolContext(session, user, chat_id=chat.id, language=language)
-    system = system_prompt(user, language)
+    active = (
+        await session.scalars(
+            select(Task).where(Task.chat_id == chat.id, Task.status.in_(ACTIVE)).order_by(Task.created_at)
+        )
+    ).all()
+    system = system_prompt(user, language, tasks=task_lines(list(active)))
 
     for _ in range(get_settings().dispatcher_max_iterations):
         history = build_history(await _recent(session, chat.id))

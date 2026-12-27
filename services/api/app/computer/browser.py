@@ -46,6 +46,17 @@ KEYS = {
     "pageup": "PageUp",
     "space": "Space",
 }
+FREE_TEXT_KINDS = {
+    "input[text]",
+    "input[search]",
+    "input[email]",
+    "input[tel]",
+    "input[url]",
+    "textarea",
+    "textbox",
+    "searchbox",
+    "combobox",
+}
 BLOCKED_HOSTS = {"localhost", "host.docker.internal", "gateway.docker.internal", "metadata.google.internal"}
 
 OBSERVE_JS = r"""
@@ -90,21 +101,35 @@ OBSERVE_JS = r"""
     return tag;
   };
 
-  const name = el => {
-    const aria = el.getAttribute('aria-label');
-    if (clean(aria)) return aria;
+  const aria = el => {
+    const label = el.getAttribute('aria-label');
+    if (clean(label)) return label;
     const by = el.getAttribute('aria-labelledby');
     if (by) {
       const t = by.split(/\s+/).map(id => (document.getElementById(id) || {}).innerText || '').join(' ');
       if (clean(t)) return t;
     }
+    return '';
+  };
+
+  const name = el => {
     const tag = el.tagName;
-    if (tag === 'INPUT' && ['submit', 'button', 'reset'].includes(inputType(el))) return el.value;
+    const role = el.getAttribute('role');
+    const field = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable
+      || ['textbox', 'searchbox', 'combobox'].includes(role);
+    if (tag === 'INPUT' && ['submit', 'button', 'reset'].includes(inputType(el))) return el.value || aria(el);
+    // What the user sees beats aria-label on buttons and links: some sites put junk there.
+    if (!field) {
+      const visible = clean(el.innerText);
+      if (visible && visible.length <= 80) return visible;
+    }
+    const a = aria(el);
+    if (a) return a;
     if (el.labels && el.labels.length) {
       const t = Array.from(el.labels).map(l => l.innerText).join(' ');
       if (clean(t)) return t;
     }
-    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') {
+    if (field) {
       return el.getAttribute('placeholder') || el.getAttribute('title') || el.getAttribute('name') || '';
     }
     let t = el.innerText;
@@ -131,9 +156,40 @@ OBSERVE_JS = r"""
     return checked === null ? null : (checked === 'true' ? 'checked' : 'unchecked');
   };
 
+  // Covered by a popup, cookie banner or overlay: the topmost element at its centre is unrelated.
+  const covered = (el, r) => {
+    const x = Math.min(Math.max(r.left + r.width / 2, 0), vw - 1);
+    const y = Math.min(Math.max(r.top + r.height / 2, 0), vh - 1);
+    const top = document.elementFromPoint(x, y);
+    return !!top && !(top === el || el.contains(top) || top.contains(el));
+  };
+
+  // Calendar cells, autocomplete suggestions and similar widgets are plain divs/tds wired up
+  // with JS; the pointer cursor (or an onclick attribute) is the only hint they are clickable.
+  const SKIP_TAGS = new Set(['HTML', 'BODY', 'SCRIPT', 'STYLE', 'NOSCRIPT', 'SVG', 'PATH', 'IFRAME']);
+  const LIST_RE = /auto-?complete|suggest|typeahead|dropdown|ui-menu|listbox/i;
+  const listRow = el => {
+    const p = el.parentElement;
+    return !!p && LIST_RE.test((typeof p.className === 'string' ? p.className : '') + ' ' + p.id);
+  };
+  const pointer = el => el.hasAttribute('onclick') || getComputedStyle(el).cursor === 'pointer' || listRow(el);
+  const scriptClickable = el => {
+    if (SKIP_TAGS.has(el.tagName.toUpperCase()) || el.closest(SELECTOR) || el.querySelector(SELECTOR)) return false;
+    if (!pointer(el)) return false;
+    // cursor is inherited: only the outermost pointer element is the real target.
+    const p = el.parentElement;
+    if (p && p !== document.body && (p.hasAttribute('onclick') || getComputedStyle(p).cursor === 'pointer')) return false;
+    const t = clean(el.innerText);
+    const img = el.tagName === 'IMG' ? el : el.querySelector('img[alt]');
+    return (t.length > 0 && t.length <= 80) || !!(img && clean(img.alt));
+  };
+
   const candidates = [];
   const seen = new Set();
-  document.querySelectorAll(SELECTOR).forEach((el, order) => {
+  const all = document.body ? document.body.querySelectorAll('*') : [];
+  Array.from(all).forEach((el, order) => {
+    const native = el.matches(SELECTOR);
+    if (!native && !scriptClickable(el)) return;
     let target = el;
     let rect = shown(el);
     // Styled checkboxes/radios hide the real input; act on its visible label instead.
@@ -149,7 +205,8 @@ OBSERVE_JS = r"""
     seen.add(target);
     const inView = rect.bottom > 0 && rect.top < vh && rect.right > 0 && rect.left < vw;
     const dist = inView ? 0 : (rect.top >= vh ? rect.top - vh : -rect.bottom + vh * 4);
-    const item = {el: target, order, inView, dist, kind: kind(el), name: label,
+    const item = {el: target, order, inView, dist, native, kind: native ? kind(el) : (listRow(el) ? 'suggestion' : 'clickable'), name: label,
+                  covered: inView && covered(target, rect),
                   disabled: !!(el.disabled || el.getAttribute('aria-disabled') === 'true')};
     const v = value(el);
     if (v !== null && v !== undefined) item.value = cut(clean(v), 100);
@@ -159,11 +216,20 @@ OBSERVE_JS = r"""
     candidates.push(item);
   });
 
-  const chosen = candidates.slice().sort((a, b) => a.dist - b.dist).slice(0, maxElements);
+  // A script-clickable with the same text as a real control is its caption ("From" next to the
+  // From input); listing both makes the model click the caption.
+  const nativeNames = new Set(candidates.filter(c => c.native).map(c => c.name.toLowerCase()));
+  const caption = c => /\p{L}{2}/u.test(c.name) && nativeNames.has(c.name.toLowerCase());
+  const usable = candidates.filter(c => c.native || !caption(c));
+  // Usable on-screen elements first: an open popup or calendar must not lose its slots to the
+  // page it covers.
+  const rank = c => c.inView ? (c.covered ? 1 : 0) : 2 + c.dist;
+  const chosen = usable.slice().sort((a, b) => rank(a) - rank(b)).slice(0, maxElements);
   chosen.sort((a, b) => a.order - b.order);
   const elements = chosen.map((c, i) => {
     c.el.setAttribute(attr, String(i + 1));
-    const out = {id: i + 1, kind: c.kind, name: c.name, in_view: c.inView, disabled: c.disabled};
+    const out = {id: i + 1, kind: c.kind, name: c.name, in_view: c.inView, covered: c.covered,
+                 disabled: c.disabled};
     if ('value' in c) out.value = c.value;
     if (c.options) out.options = c.options;
     return out;
@@ -205,6 +271,7 @@ class Element:
     kind: str
     name: str
     in_view: bool = True
+    covered: bool = False
     disabled: bool = False
     value: str | None = None
     options: list[str] = field(default_factory=list)
@@ -242,6 +309,7 @@ class Observation:
                 kind=e["kind"],
                 name=e["name"],
                 in_view=e["in_view"],
+                covered=e["covered"],
                 disabled=e["disabled"],
                 value=e.get("value"),
                 options=e.get("options") or [],
@@ -275,11 +343,21 @@ class Observation:
             parts.append("more above")
         return ", ".join(parts)
 
+    @property
+    def has_popup(self) -> bool:
+        return any(e.covered for e in self.elements)
+
     def render(self) -> str:
         """The text the model sees. Everything from the page is wrapped as untrusted."""
-        in_view = [e.render() for e in self.elements if e.in_view]
+        in_view = [e.render() for e in self.elements if e.in_view and not e.covered]
+        covered = [e.render() for e in self.elements if e.covered]
         off_view = [e.render() for e in self.elements if not e.in_view]
         page = ["ELEMENTS (visible now):", *(in_view or ["(none)"])]
+        if covered:
+            # Not listed: the model kept picking them (e.g. a banner's close button) over the popup's own.
+            page.append(
+                f"({len(covered)} more elements are behind a popup or overlay and cannot be used until it is closed)"
+            )
         if off_view:
             page += ["ELEMENTS (off screen, scroll to reach or act directly):", *off_view]
         excerpt = self.text
@@ -330,7 +408,7 @@ def check_url(url: str) -> str:
     return url
 
 
-def _domain(url: str) -> str:
+def domain_of(url: str) -> str:
     return (urlparse(url).hostname or "").lower()
 
 
@@ -344,7 +422,7 @@ class Browser:
 
     @property
     def domain(self) -> str:
-        return _domain(self.page.url)
+        return domain_of(self.page.url)
 
     def _current_page(self) -> Page:
         if self.page.is_closed():
@@ -353,6 +431,16 @@ class Browser:
                 raise ActionError("The browser has no open tabs")
             self.page = open_pages[-1]
         return self.page
+
+    async def close_other_tabs(self) -> int:
+        """Close every tab but the current one. Logins live in cookies, so nothing is lost,
+        and leftover heavy tabs starve the small computer's CPU."""
+        current = self._current_page()
+        others = [p for p in self.context.pages if p is not current and not p.is_closed()]
+        for p in others:
+            with contextlib.suppress(PlaywrightError):
+                await p.close()
+        return len(others)
 
     async def _settle(self) -> None:
         page = self._current_page()
@@ -408,18 +496,48 @@ class Browser:
             raise ActionError(f"Element [{n}] is disabled. Fill the required fields first or pick another.")
         return locator.first, known
 
+    async def _relocate(self, action: dict[str, Any]) -> dict[str, Any] | None:
+        """The page re-rendered the chosen element (losing our tag): find the same control again."""
+        try:
+            old = self.last.element(int(action.get("id"))) if self.last else None
+        except (TypeError, ValueError):
+            return None
+        page = self._current_page()
+        if old is None or page.url != self.last.url or await page.locator(f'[{ATTR}="{old.id}"]').count():
+            return None
+        obs = await self.observe()
+        same = [e for e in obs.elements if e.kind == old.kind and e.name == old.name]
+        return {**action, "id": same[0].id} if len(same) == 1 else None
+
+    async def _dispatch_relocating(self, name: Any, action: dict[str, Any]) -> str:
+        try:
+            return await self._dispatch(name, action)
+        except (ActionError, PlaywrightTimeout):
+            if action.get("id") is None:
+                raise
+            moved = await self._relocate(action)
+            if moved is None:
+                raise
+            return await self._dispatch(name, moved)
+
     async def execute(self, action: dict[str, Any]) -> dict[str, Any]:
         """Run one action. Returns an outcome dict; failures come back as ok=False with a reason."""
         name = action.get("action")
         before_url = self._current_page().url
         before_pages = {id(p) for p in self.context.pages}
         try:
-            message = await self._dispatch(name, action)
+            message = await self._dispatch_relocating(name, action)
         except ActionError as e:
             return {"ok": False, "error": str(e)}
-        except PlaywrightTimeout:
+        except PlaywrightTimeout as e:
             if name in ("navigate", "go_back"):
                 return {"ok": False, "error": f"{name} timed out; the site is slow or not responding"}
+            if "intercepts pointer events" in str(e):
+                return {
+                    "ok": False,
+                    "error": f"[{action.get('id')}] is covered by another element (a popup, banner or open "
+                    "list). Close it or pick from it first.",
+                }
             return {"ok": False, "error": f"{name} timed out; the element may be covered or not ready"}
         except PlaywrightError as e:
             first = str(e).strip().splitlines()[0] if str(e).strip() else type(e).__name__
@@ -459,19 +577,43 @@ class Browser:
             locator, el = await self._element(action.get("id"))
             if text is None:
                 raise ActionError("type needs the text to enter in 'text'")
-            if el is not None and el.kind in ("checkbox", "radio", "button", "link", "select"):
+            if el is not None and el.kind in (
+                "checkbox",
+                "radio",
+                "button",
+                "link",
+                "select",
+                "clickable",
+                "suggestion",
+            ):
                 raise ActionError(f"[{el.id}] is a {el.kind}; use click or select instead of type")
             await locator.scroll_into_view_if_needed(timeout=ACTION_TIMEOUT_MS)
+            text = str(text)
             try:
-                await locator.fill(str(text), timeout=ACTION_TIMEOUT_MS)
+                # fill() fires no key events; autocomplete widgets that listen for keyup only
+                # open their suggestions if the last character is really typed. Date, time and
+                # number inputs reject partial values, so they get the whole value at once.
+                if text and (el is None or el.kind in FREE_TEXT_KINDS):
+                    await locator.fill(text[:-1], timeout=ACTION_TIMEOUT_MS)
+                    await locator.press_sequentially(text[-1], timeout=ACTION_TIMEOUT_MS)
+                else:
+                    await locator.fill(text, timeout=ACTION_TIMEOUT_MS)
             except PlaywrightError:
                 await locator.click(timeout=ACTION_TIMEOUT_MS)
                 await page.keyboard.press("ControlOrMeta+A")
                 await page.keyboard.type(str(text), delay=20)
+            kept = ""
+            with contextlib.suppress(PlaywrightError):
+                actual = await locator.input_value(timeout=1000)
+                if actual and actual != text and text.startswith(actual):
+                    kept = (
+                        f"; the field only kept {actual!r} (it has a length limit). "
+                        "Pick a suggestion or type a shorter name or code"
+                    )
             if action.get("submit"):
                 await locator.press("Enter", timeout=ACTION_TIMEOUT_MS)
-                return f"typed into [{action.get('id')}] and pressed Enter"
-            return f"typed into [{action.get('id')}]"
+                return f"typed into [{action.get('id')}] and pressed Enter{kept}"
+            return f"typed into [{action.get('id')}]{kept}"
         if name == "select":
             locator, el = await self._element(action.get("id"))
             if not text:
@@ -548,7 +690,14 @@ async def open_user_browser(session: AsyncSession, user_id: uuid.UUID) -> AsyncI
         yield browser
 
 
-def screenshot_file(task_id: uuid.UUID, index: int) -> tuple[Path, str]:
-    """(absolute path, path relative to MEDIA_DIR stored in task_steps.screenshot_path)."""
-    rel = f"screenshots/{task_id}/{index}.jpg"
-    return get_settings().media_path / rel, rel
+SCREENSHOT_NAME = re.compile(r"^[a-z0-9-]{1,40}\.jpg$")
+
+
+def screenshot_file(task_id: uuid.UUID, name: str) -> tuple[Path, str]:
+    """(absolute path, URL the web app loads it from). `name` is e.g. "3.jpg"."""
+    if not SCREENSHOT_NAME.match(name):
+        raise ValueError(f"bad screenshot name {name!r}")
+    return (
+        get_settings().media_path / "screenshots" / str(task_id) / name,
+        f"/api/tasks/{task_id}/screenshots/{name}",
+    )
