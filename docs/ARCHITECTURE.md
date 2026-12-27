@@ -340,8 +340,12 @@ erDiagram
 - `GET /computer` (status + noVNC URL), `POST /computer/restart`
 - `DELETE /me/data` (wipe everything, revoke Google token)
 
-**WebSocket** `/api/ws`: server → client events:
-`onboarding.progress`, `message.created`, `message.audio_ready`, `chat.filed`, `task.updated`, `task.step`, `approval.requested`, `approval.resolved`, `suggestion.created`, `computer.status`, `memory.updated`.
+- `GET /chats` (all chats, newest first) · `GET /approvals?status=pending`, `GET /approvals/{id}`
+
+**WebSocket** `/api/ws`: server → client events (payloads in `services/api/app/schemas.py`, mirrored in `apps/web/src/lib/api.ts`):
+`onboarding.progress`, `message.created`, `message.audio_ready`, `turn.status` (dispatcher busy/idle per chat), `chat.updated`, `chat.filed`, `task.updated`, `task.step`, `approval.requested`, `approval.resolved`, `suggestion.created`, `computer.status`, `memory.updated`.
+
+Messages with role `card` are inline cards (approval or access request); their `meta.type` says which, and approval cards embed the current approval state. Roles `tool` and tool-call-only `assistant` rows are stored for the model's history but never returned to the UI.
 
 ## 13. Security model (prototype level)
 

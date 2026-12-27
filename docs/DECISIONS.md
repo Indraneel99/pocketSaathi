@@ -95,3 +95,18 @@ Format: **Context** (why it came up), **Decision**, **Consequences**.
 - **Context:** Chromium writes cookies to disk lazily (about every 30 s) and on clean exit. `docker stop` killed it before it flushed, so logins were lost after an idle stop (verified 2026-12-26).
 - **Decision:** `stop_computer` sends CDP `Browser.close` and waits briefly before `docker stop`.
 - **Consequences:** Sessions the user or agent logged into survive idle reaping and restarts. If the CDP call fails it logs a warning and stops anyway.
+
+## D019: Dispatcher state lives in the messages table; approvals pause and resume the turn
+- **Context:** An external tool call can wait minutes for the user's approval, the API may restart in between, and the user can keep chatting meanwhile.
+- **Decision:** The dispatcher keeps no in-memory conversation state. Every model call rebuilds history from `messages` (user, assistant with `tool_calls`, `tool` results). When the gate returns `pending_approval`, the turn stores an approval card (`role="card"`) and ends without a tool result. `POST /api/approvals/{id}` runs the tool with exactly the stored arguments, stores the outcome as the `tool` message for the original `tool_call_id`, and schedules a new turn in that chat. History building places each tool result straight after its call (even if user messages arrived in between) and inserts a "waiting for approval" placeholder for unresolved calls, so the sequence sent to Sarvam is always valid. One turn runs per chat at a time (`app/agent/turns.py`); a message arriving mid-turn causes one more turn afterwards.
+- **Consequences:** Restarts lose at most a turn in flight, never an approval. Approved actions are executed by the approvals route, not by the model, so arguments cannot change between preview and execution.
+
+## D020: "Allow for this task" in a plain chat is a 30-minute chat grant
+- **Context:** The grant model was scoped to tasks, but most approvals come from dispatcher turns that have no task.
+- **Decision:** `allow_task` on an approval without a task creates a grant with `scope_kind="chat"`, the chat id, the tool name and `expires_at = now + 30 min`. Task approvals still create `scope_kind="task"` grants (plus domain for browser actions). Added `grants.chat_id`, `grants.expires_at`, `approvals.tool_call_id`, `approvals.result`, `approvals.resolved_at` (migration `39537e2ab3d0`).
+- **Consequences:** Repeated same-tool actions in one conversation (e.g. several invites) can be approved once, without a permanent "always allow".
+
+## D021: Idle reaper treats an unreachable Docker daemon as "stopped"
+- **Context:** On the dev Mac Docker Desktop often quits. The reaper then failed to stop the stale `ready` computer every minute and logged a full traceback each time (over 1 MB of logs overnight).
+- **Decision:** On `DockerException` while stopping, mark the row `stopped` (ports cleared) with a one-line warning.
+- **Consequences:** No log spam; the computer is started again on demand once Docker is back.

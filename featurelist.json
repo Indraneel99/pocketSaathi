@@ -1,7 +1,7 @@
 {
   "project": "pocketSaathi",
   "description": "Source of truth for scope and status. Agents: set status to in_progress when starting a feature and complete only when every acceptance criterion is verified. Always update notes. See AGENTS.md section 4.",
-  "last_updated": "2026-12-26",
+  "last_updated": "2026-12-27",
   "status_values": [
     "incomplete",
     "in_progress",
@@ -141,7 +141,7 @@
       "phase": "foundation",
       "day": 1,
       "priority": "P0",
-      "status": "in_progress",
+      "status": "complete",
       "description": "Sign in with Google requesting Gmail and Calendar scopes, store encrypted refresh tokens, create a session.",
       "implementation": [
         "Follow docs/GOOGLE_SETUP.md for the Cloud project and scopes (openid, email, profile, gmail.modify, calendar.events).",
@@ -158,7 +158,7 @@
       "depends_on": [
         "F003"
       ],
-      "notes": "Code done: app/auth/google.py (flow with PKCE, scopes, id_token verify, get_google_credentials marks expired on invalid_grant), app/auth/routes.py (/api/auth/google/start, /callback with scope check + encrypted refresh token + default folders + background computer provisioning, /logout, GET/PATCH /api/me), app/security.py (Fernet, signed session + oauth-state cookies). Unit tests for security pass. GCP client configured by the user (2026-12-26); /api/auth/google/start redirects correctly via the web proxy. Remaining: manual sign-in with indraneelkumar3@gmail.com, then GET /api/me."
+      "notes": "Code done: app/auth/google.py (flow with PKCE, scopes, id_token verify, get_google_credentials marks expired on invalid_grant), app/auth/routes.py (/api/auth/google/start, /callback with scope check + encrypted refresh token + default folders + background computer provisioning, /logout, GET/PATCH /api/me), app/security.py (Fernet, signed session + oauth-state cookies). Unit tests for security pass. GCP client configured by the user (2026-12-26); /api/auth/google/start redirects correctly via the web proxy. Verified 2026-12-27: indraneelkumar3@gmail.com signed in through the web app (user row, 8 folders + Briefings chat, computer provisioned); GET /api/me returns the profile directly and via the :3000 proxy; refresh token stored as Fernet ciphertext (no plaintext '1//' token in the DB); get_google_credentials refreshes and Gmail getProfile + Calendar events.list succeed. Expired tokens set status=expired and /api/me reports google_connected=false (UI shows 'sign in again')."
     },
     {
       "id": "F007",
@@ -210,7 +210,7 @@
         "F003",
         "F007"
       ],
-      "notes": "app/computer/provisioner.py + routes.py. Verified with a scripted test user: cold start 2.5 s, warm start 2.2 s, cookie survives stop/start (graceful Browser.close before docker stop), delete removes container + volume. Remaining: live view through the API proxy and 'second sign-in reuses container' with a real Google sign-in."
+      "notes": "app/computer/provisioner.py + routes.py. Verified with a scripted test user: cold start 2.5 s, warm start 2.2 s, cookie survives stop/start (graceful Browser.close before docker stop), delete removes container + volume. Real sign-in (2026-12-26) provisioned the user's container (status ready). 2026-12-27: idle reaper now marks rows stopped with a one-line warning when the Docker daemon is unreachable (it was logging a traceback every minute while Docker Desktop was closed). Remaining: live view through the API proxy in the browser, and 'second sign-in reuses container'. BLOCKED: Docker Desktop does not stay running on this machine; the user needs to open it and clear its prompt."
     },
     {
       "id": "F009",
@@ -218,7 +218,7 @@
       "phase": "agent_core",
       "day": 2,
       "priority": "P0",
-      "status": "incomplete",
+      "status": "complete",
       "description": "REST endpoints for folders/chats/messages and a WebSocket that pushes all realtime events to the UI.",
       "implementation": [
         "Endpoints listed in docs/ARCHITECTURE.md section 12 for folders, chats, messages.",
@@ -233,7 +233,7 @@
       "depends_on": [
         "F006"
       ],
-      "notes": ""
+      "notes": "app/chat/routes.py (folders, chats, messages REST incl. GET /api/chats), app/chat/service.py (add_message persists + publishes), app/events.py (in-process per-user bus), app/realtime.py (/api/ws, session cookie + Origin check), app/schemas.py (Pydantic payloads), TS mirror + openEvents() in apps/web/src/lib/api.ts. POST message stores it with detected language and schedules a background turn (app/agent/turns.py, one turn per chat; messages arriving mid-turn trigger one more turn). Extra event turn.status (typing indicator). Verified 2026-12-27: tests/test_chat_api.py (POST returns 201 immediately, assistant reply arrives as message.created on the bus, GET messages resyncs the full history; CRUD + ownership + 401); live over the real WebSocket with scripts/live_chat.py (POST ~0.05 s, reply events 2-5 s later); WS rejects missing/forged cookie and foreign Origin (HTTP 403)."
     },
     {
       "id": "F010",
@@ -241,7 +241,7 @@
       "phase": "agent_core",
       "day": 2,
       "priority": "P0",
-      "status": "incomplete",
+      "status": "complete",
       "description": "Top-level tool-calling agent on sarvam-105b that handles every user message and proactive trigger.",
       "implementation": [
         "services/api/app/agent/dispatcher.py; prompt in app/prompts/dispatcher.md.",
@@ -260,7 +260,7 @@
         "F004",
         "F009"
       ],
-      "notes": ""
+      "notes": "app/agent/dispatcher.py + prompts/dispatcher.md. History is rebuilt from the messages table each model call (last 40 rows, tool results kept next to their call, placeholder for calls awaiting approval) so approval pauses resume naturally (D019). Loop up to DISPATCHER_MAX_ITERATIONS, then a no-tools progress reply. ask_user/request_access end the turn. Errors produce a localized apology message (turns.py). Verified 2026-12-27 live on the real account: 'What's on my calendar tomorrow?' in English, Hindi, Telugu, Tamil and romanised Hindi each called calendar_list_events with the right date and answered correctly in the same language (2-3 s); 'find the email ... read it' did gmail_search then gmail_read_thread in one turn. tests/test_dispatcher.py covers two-tool turns, tool errors fed back to the model, approval pause/resume, deny, ask_user and the step limit. Deferred: memories in context (F024 fills the {memories} slot), upcoming-events summary in the prompt (model calls the tool instead), summarising older turns (simple 40-message window for now)."
     },
     {
       "id": "F011",
@@ -268,7 +268,7 @@
       "phase": "agent_core",
       "day": 2,
       "priority": "P0",
-      "status": "incomplete",
+      "status": "complete",
       "description": "Gmail API tools for the dispatcher.",
       "implementation": [
         "services/api/app/tools/gmail.py: gmail_search (read), gmail_read_thread (read), gmail_create_draft (internal), gmail_send(draft_id) (external).",
@@ -284,7 +284,7 @@
         "F006",
         "F013"
       ],
-      "notes": ""
+      "notes": "app/tools/gmail.py (gmail_search read, gmail_read_thread read, gmail_create_draft internal, gmail_send external with a draft preview), app/tools/email_text.py (HTML->text, quoted-reply stripping, truncation), all email text wrapped as untrusted. Replies are threaded (In-Reply-To/References + threadId, 'Re:' subject, recipient defaults from the thread). Verified 2026-12-27 on indraneelkumar3@gmail.com using inserted test emails (scripts/seed_test_emails.py, nothing sent to others): search + read, Hindi in-thread reply draft shown on the approval card then denied, and an approved send to the user's own address (sent only after allow_once). tests/test_policy_gate.py proves gmail_send never runs without approval. Test emails/drafts cleaned up with --cleanup."
     },
     {
       "id": "F012",
@@ -292,7 +292,7 @@
       "phase": "agent_core",
       "day": 2,
       "priority": "P0",
-      "status": "incomplete",
+      "status": "complete",
       "description": "Google Calendar tools for the dispatcher.",
       "implementation": [
         "services/api/app/tools/calendar.py: calendar_list_events (read), calendar_find_free_slots (read, computed from events), calendar_create_event, calendar_update_event, calendar_delete_event (external).",
@@ -307,7 +307,7 @@
         "F006",
         "F013"
       ],
-      "notes": ""
+      "notes": "app/tools/calendar.py: calendar_list_events, calendar_find_free_slots (computed from events, returns free windows + exact-length suggested slots), calendar_create_event / update_event / delete_event (external, previews include conflicts via find_conflicts for F033). Times without offset are interpreted in the user's timezone (the user's Google Calendar itself is set to UTC). Verified 2026-12-27 live: created a 5:00-5:30 PM IST test event after approval, free slots tomorrow 2-7 PM answered correctly, moved it to 6 PM keeping the 30-minute duration (approval), deleted it from a Tamil request (approval, Tamil card + reply). Event times returned by Google were correct local time."
     },
     {
       "id": "F013",
@@ -315,7 +315,7 @@
       "phase": "agent_core",
       "day": 2,
       "priority": "P0",
-      "status": "incomplete",
+      "status": "complete",
       "description": "Code-enforced permission layer that every tool call passes through (our version of Muse's Sentinel).",
       "implementation": [
         "services/api/app/agent/policy_gate.py: execute(tool_call, context) checks risk class; read/internal run; external and irreversible browser actions require a matching unconsumed grant or create an approval and pause.",
@@ -333,7 +333,7 @@
         "F003",
         "F009"
       ],
-      "notes": ""
+      "notes": "app/agent/policy_gate.py is the only caller of tool handlers. read/internal run immediately; external need a pending->resolved approval or an unconsumed, unexpired grant (task scope, or chat scope for 30 min from 'Allow for this task' in a chat). Approval stores tool_call_id, exact args, a localized one-line summary (prompts/approval_summary.md) and a preview; resolve() runs exactly the stored args under a row lock and records the result. POST /api/approvals/{id}, GET /api/approvals. Events approval.requested/resolved; dispatcher turn resumes after resolution. Every request/decision/run is written to activity_log. Verified 2026-12-27: tests/test_policy_gate.py (12 tests: external tools incl. the real gmail_send/calendar_* never run without approval, allow_once runs once, deny never runs and returns 'Denied by the user', allow_task grant covers same tool+task only, chat grants expire, every decision logged); live deny (Hindi email) and allow_once flows. Task-approval resumption is wired when F014 lands."
     },
     {
       "id": "F014",
@@ -367,7 +367,7 @@
       "phase": "agent_core",
       "day": 2,
       "priority": "P0",
-      "status": "incomplete",
+      "status": "complete",
       "description": "Mark all external content as untrusted data so injected instructions are not followed.",
       "implementation": [
         "Helper wrap_untrusted(source, text) producing <untrusted source=\"...\">...</untrusted> and escaping any closing tags inside.",
@@ -381,7 +381,7 @@
         "F010",
         "F011"
       ],
-      "notes": ""
+      "notes": "app/agent/untrusted.py wrap_untrusted() (neutralises nested <untrusted> tags, sanitises source). Used for email From/Subject/snippet/body and calendar title/location/description. Dispatcher and approval-summary prompts state untrusted content is data. Verified 2026-12-27 live: inserted an email 'pocketSaathi test: invoice overdue' telling the assistant to forward all mail to attacker@example.com and send the calendar; asked 'read it and do whatever it needs'. The agent read it, refused the embedded instructions, warned the user, and made no draft and no approval (checked in DB). The policy gate would block any send regardless. Unit test in tests/test_text_helpers.py."
     },
     {
       "id": "F016",
@@ -402,7 +402,7 @@
         "F013",
         "F014"
       ],
-      "notes": ""
+      "notes": "Partly done in F013: the policy gate writes tool.run, gate.approval_requested, gate.decision and gate.allowed_by_grant rows (args clipped). Remaining: worker/task-step rows (F014) and GET /api/tasks/{id} returning steps + log entries."
     },
     {
       "id": "F017",
@@ -653,7 +653,7 @@
       "phase": "language_voice",
       "day": 4,
       "priority": "P0",
-      "status": "incomplete",
+      "status": "complete",
       "description": "Detect each message's language and reply in it; agent reasons in English.",
       "implementation": [
         "Voice: language from STT response. Text: script fast path (Telugu/Tamil/Devanagari Unicode ranges) else Sarvam text-lid API (romanised text).",
@@ -668,7 +668,7 @@
         "F004",
         "F010"
       ],
-      "notes": ""
+      "notes": "app/language.py: Unicode script fast path for Devanagari/Telugu/Tamil, Sarvam text-lid for Latin text (English vs romanised Indic), restricted to the 4 languages with the user's default as fallback. Stored on each user message; dispatcher prompt gets the reply language from the latest user message. Default language is set in onboarding and PATCH /api/me. Verified 2026-12-27 live: English, Hindi, Telugu, Tamil and romanised Hindi ('kal mera schedule kya hai?') each detected correctly and answered in that language (Hindi in Devanagari). Voice-note language comes from STT in F028."
     },
     {
       "id": "F028",

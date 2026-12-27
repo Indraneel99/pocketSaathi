@@ -4,8 +4,8 @@ Running log of work on pocketSaathi. Newest session at the top. Every agent sess
 
 ## Current status
 
-- **Phase:** Day 1 nearly done. F001–F005 and F007 complete. F006 and F008 are verified except for a real Google sign-in and the live view through the API proxy.
-- **Next steps:** sign in at http://localhost:3000 with the test user, check `/api/me`, the container starting, and the live view on `/app`. Then Day 2 (F009+).
+- **Phase:** Day 2 agent core mostly done. Complete: F001–F007, F009–F013, F015, F027, F044. In progress: F008 (blocked on Docker Desktop). Not started on Day 2: F014 (task worker), F016 (activity log API, partly done).
+- **Next steps:** F014 task worker, then F016, then Day 3 computer use (F017–F021). Open Docker Desktop to finish F008 (live view through the proxy).
 - **Hackathon timeline:** 5 days. Day plan is in `docs/ARCHITECTURE.md` section 11 and in each feature's `day` field.
 - **Known risks:**
   - Sarvam 105B reliability on multi-step browser control. Mitigation: text-based page observation, step limits, stop-and-ask behaviour, Gmail/Calendar via APIs not the browser. Validate on Day 1 (`F005`).
@@ -28,6 +28,28 @@ Template (copy for each session):
 - **Blockers / notes for next agent:**
   - ...
 -->
+
+### 2026-12-27: Day 2 agent core: chat API, dispatcher, Gmail/Calendar tools, policy gate
+- **Agent:** Claude (Grok Build)
+- **Features worked on:** F006 (complete), F009 (complete), F010 (complete), F011 (complete), F012 (complete), F013 (complete), F015 (complete), F027 (complete), F008 (still in_progress), F016 (notes only)
+- **Done:**
+  - F006 verified with the real sign-in from 2026-12-26: `/api/me`, encrypted refresh token, Gmail + Calendar calls.
+  - Chat REST API + per-user event bus + `/api/ws` (cookie + Origin checked). Background turn runner, one turn per chat.
+  - Dispatcher on `sarvam-105b` (reasoning low) with 11 tools: Gmail (search, read thread, draft, send), Calendar (list, free slots, create, update, delete), ask_user, request_access. History rebuilt from the DB so approvals pause and resume the turn (D019).
+  - Policy gate: the only path to tool handlers; approvals with localized one-line summaries + previews (exact draft, event + conflicts); allow_once / allow_task (task or 30-min chat grant, D020) / deny; activity_log rows. Migration `39537e2ab3d0`.
+  - Untrusted wrapping for email and calendar content; language detection (script fast path + Sarvam text-lid).
+  - TS types for API payloads/events + `openEvents()` helper in `apps/web/src/lib/api.ts` (no chat UI yet; that is F036).
+  - Scripts: `scripts/live_chat.py` (talk to the running API as a real user over REST + WebSocket, optional auto-approve) and `scripts/seed_test_emails.py` (insert labelled test emails with Gmail `insert`, `--cleanup` trashes them).
+  - Fixed: idle reaper spammed tracebacks every minute while Docker was down; now marks the computer stopped (D021).
+- **Verified by:** `make test` (40 passed: policy gate, dispatcher, chat API, text helpers + existing), `make lint` clean. Live on indraneelkumar3@gmail.com: calendar question in en/hi/te/ta + romanised Hindi all correct (2-3 s); Gmail search+read in one turn; Hindi in-thread reply shown on approval card then denied; approved send to own address; create/move/delete a test event with approvals (Tamil delete); injection email ignored with no draft/approval. All test emails, drafts and events were cleaned up.
+- **Next steps:**
+  - F014 task worker (needed by F018), then F016 (GET /api/tasks/{id} with steps + log).
+  - Day 3: F017 browser observation, F018 browser sub-agent, F019–F021. Add a `computer_start_task` tool to the dispatcher and a line in `prompts/dispatcher.md` when F018 lands.
+- **Blockers / notes for next agent:**
+  - Docker Desktop is not running (it quits on launch here); F008/F017+ need it. Ask the user to open it.
+  - The user's real Gmail is the test account. Don't run agent checks that read personal mail; seed labelled `pocketSaathi test:` emails with `scripts/seed_test_emails.py` and scope queries to them, then `--cleanup`.
+  - The user's Google Calendar timezone is UTC; tools always use `users.timezone` (Asia/Kolkata).
+  - Approval summaries come from a short Sarvam call (reasoning off). Tests stub it via the autouse fixture in `tests/conftest.py`.
 
 ### 2026-12-26: Day 1 infrastructure verified
 - **Agent:** Claude (Grok Build)
