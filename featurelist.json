@@ -183,7 +183,7 @@
       "depends_on": [
         "F001"
       ],
-      "notes": "sandbox/computer (debian bookworm, chromium, Xvfb, fluxbox, x11vnc, noVNC, socat CDP forward 9223->9222, Noto fonts, en_IN, Asia/Kolkata). Build with `make computer-image` (uses Docker Desktop's desktop-linux builder when present; a stale default buildx builder hung the build). Verified: noVNC vnc.html 200, Playwright connect_over_cdp navigates and screenshots, Hindi/Telugu/Tamil render. Cookies persist across restart only if Chromium exits cleanly, so the provisioner sends CDP Browser.close before stopping (D018)."
+      "notes": "sandbox/computer (debian bookworm, chromium, Xvfb, fluxbox, x11vnc, noVNC, socat CDP forward 9223->9222, Noto fonts, en_IN, Asia/Kolkata). Build with `make computer-image` (uses Docker Desktop's desktop-linux builder when present; a stale default buildx builder hung the build). Verified: noVNC vnc.html 200, Playwright connect_over_cdp navigates and screenshots, Hindi/Telugu/Tamil render. Cookies persist across restart only if Chromium exits cleanly, so the provisioner sends CDP Browser.close before stopping (D018). 2026-12-27: removed the fluxbox wallpaper error popup and toolbar (sandbox/computer/fluxbox/), the crash 'Restore pages?' bubble after unclean exits (Preferences reset + --hide-crash-restore-bubble) and the --no-sandbox warning banner (--test-type); verified by killing the container and checking a live-view screenshot."
     },
     {
       "id": "F008",
@@ -191,7 +191,7 @@
       "phase": "foundation",
       "day": 1,
       "priority": "P0",
-      "status": "in_progress",
+      "status": "complete",
       "description": "Backend service that creates, starts, stops and health-checks one computer container per user.",
       "implementation": [
         "services/api/app/computer/provisioner.py using the Docker SDK for Python.",
@@ -210,7 +210,7 @@
         "F003",
         "F007"
       ],
-      "notes": "app/computer/provisioner.py + routes.py. Verified with a scripted test user: cold start 2.5 s, warm start 2.2 s, cookie survives stop/start (graceful Browser.close before docker stop), delete removes container + volume. Real sign-in (2026-12-26) provisioned the user's container (status ready). 2026-12-27: idle reaper now marks rows stopped with a one-line warning when the Docker daemon is unreachable (it was logging a traceback every minute while Docker Desktop was closed). Remaining: live view through the API proxy in the browser, and 'second sign-in reuses container'. BLOCKED: Docker Desktop does not stay running on this machine; the user needs to open it and clear its prompt."
+      "notes": "app/computer/provisioner.py + routes.py. Verified with a scripted test user: cold start 2.5 s, warm start 2.2 s, cookie survives stop/start (graceful Browser.close before docker stop), delete removes container + volume. Verified 2026-12-27 with the real user: the container created at Google sign-in (5e0e6912) was reused by later ensure_computer calls (second start 0.1 s, same container id); GET /api/computer/vnc/vnc.html 200 with the session cookie and 401 without; the noVNC websocket through /api/computer/vnc/websockify returns the RFB banner; a real Chrome loading the proxied vnc.html shows 'Connected' and the computer's browser (screenshot checked). Also: idle reaper marks rows stopped when Docker is unreachable (D021); containers built from an older image are recreated on next start, keeping the profile volume (D022)."
     },
     {
       "id": "F009",

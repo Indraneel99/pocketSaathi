@@ -23,6 +23,7 @@ RUN useradd --create-home --uid 1000 agent \
     && mkdir -p /profile /var/log/supervisor \
     && chown -R agent:agent /profile
 
+COPY --chown=agent:agent fluxbox/ /home/agent/.fluxbox/
 COPY supervisord.conf /etc/supervisor/conf.d/computer.conf
 COPY start-chromium.sh /usr/local/bin/start-chromium.sh
 RUN chmod +x /usr/local/bin/start-chromium.sh

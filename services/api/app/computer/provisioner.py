@@ -5,9 +5,11 @@ import contextlib
 import json
 import logging
 import os
+import time
 import uuid
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 import docker
 import httpx
@@ -59,6 +61,31 @@ def _ensure_network(client: docker.DockerClient) -> None:
         )
 
 
+def _current_container(client: docker.DockerClient, name: str) -> Any | None:
+    """The user's container, or None if missing. A container built from an older image is
+    removed so image fixes reach existing users; the profile volume is kept."""
+    try:
+        container = client.containers.get(name)
+    except NotFound:
+        return None
+    try:
+        latest = client.images.get(get_settings().computer_image).id
+    except ImageNotFound:
+        return container
+    # Compare ids as strings: resolving an untagged old image can itself raise NotFound.
+    if container.attrs.get("Image") == latest:
+        return container
+    log.info("Recreating %s on the rebuilt image", name)
+    container.remove(force=True)
+    for _ in range(50):
+        try:
+            client.containers.get(name)
+        except NotFound:
+            return None
+        time.sleep(0.2)
+    raise ComputerError(f"Old container {name} could not be removed")
+
+
 def _start_container(user_id: uuid.UUID) -> tuple[str, int, int]:
     """Create/start the container (blocking). Returns (container_id, cdp_port, novnc_port)."""
     s = get_settings()
@@ -71,11 +98,10 @@ def _start_container(user_id: uuid.UUID) -> tuple[str, int, int]:
     except NotFound:
         client.volumes.create(volume_name, labels={LABEL: str(user_id)})
 
-    try:
-        container = client.containers.get(container_name)
-        if container.status != "running":
-            container.start()
-    except NotFound:
+    container = _current_container(client, container_name)
+    if container is not None and container.status != "running":
+        container.start()
+    if container is None:
         try:
             container = client.containers.run(
                 s.computer_image,

@@ -110,3 +110,8 @@ Format: **Context** (why it came up), **Decision**, **Consequences**.
 - **Context:** On the dev Mac Docker Desktop often quits. The reaper then failed to stop the stale `ready` computer every minute and logged a full traceback each time (over 1 MB of logs overnight).
 - **Decision:** On `DockerException` while stopping, mark the row `stopped` (ports cleared) with a one-line warning.
 - **Consequences:** No log spam; the computer is started again on demand once Docker is back.
+
+## D022: Recreate a user's computer when the image has been rebuilt
+- **Context:** The provisioner reused containers by name, so fixes to `sandbox/computer` never reached existing users. Resolving the old (now untagged) image through the container also raised `NotFound` with Docker's containerd image store.
+- **Decision:** On start, compare the container's image id string with the current `COMPUTER_IMAGE` id; if different, remove the container (waiting until it is gone) and create a new one on the same profile volume.
+- **Consequences:** `make computer-image` followed by any start applies the new image. Logins survive because they live on the volume. A running computer keeps the old image until it is next started.

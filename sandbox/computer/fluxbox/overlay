@@ -1,0 +1,2 @@
+! No wallpaper: otherwise fluxbox runs fbsetbg, which pops up an xmessage error over the browser.
+background: none
