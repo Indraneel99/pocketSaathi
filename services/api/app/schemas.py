@@ -45,6 +45,45 @@ class ApprovalOut(_Out):
     resolved_at: datetime | None
 
 
+TaskStatus = Literal["queued", "running", "waiting_approval", "waiting_user", "done", "failed", "cancelled"]
+
+
+class TaskOut(_Out):
+    id: uuid.UUID
+    chat_id: uuid.UUID | None
+    kind: str
+    goal: str
+    status: TaskStatus
+    result: Any | None
+    error: str | None
+    step_count: int
+    created_at: datetime
+    updated_at: datetime
+
+
+class TaskStepOut(_Out):
+    id: uuid.UUID
+    task_id: uuid.UUID
+    index: int
+    action: Any | None
+    outcome: Any | None
+    screenshot_path: str | None
+    created_at: datetime
+
+
+class ActivityOut(_Out):
+    id: uuid.UUID
+    task_id: uuid.UUID | None
+    event: str
+    details: dict[str, Any] | None
+    created_at: datetime
+
+
+class TaskDetailOut(TaskOut):
+    steps: list[TaskStepOut] = []
+    activity: list[ActivityOut] = []
+
+
 MessageRole = Literal["user", "assistant", "card"]
 
 
@@ -110,6 +149,14 @@ class ChatUpdated(BaseModel):
 
 class ApprovalEvent(BaseModel):
     approval: ApprovalOut
+
+
+class TaskEvent(BaseModel):
+    task: TaskOut
+
+
+class TaskStepEvent(BaseModel):
+    step: TaskStepOut
 
 
 class Event(BaseModel):

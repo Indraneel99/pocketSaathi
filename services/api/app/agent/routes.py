@@ -13,6 +13,7 @@ from app.chat.service import get_owned
 from app.db import get_session
 from app.models import Approval, User
 from app.schemas import ApprovalOut
+from app.worker import runner
 
 router = APIRouter(prefix="/api/approvals", tags=["approvals"])
 
@@ -54,7 +55,9 @@ async def decide(
         raise HTTPException(404, "Approval not found") from e
     except policy_gate.ApprovalNotPending as e:
         raise HTTPException(409, f"Approval already {e}") from e
-    if await record_approval_result(session, approval):
+    if approval.task_id is not None:
+        await runner.requeue(approval.task_id, from_statuses=("waiting_approval",))
+    elif await record_approval_result(session, approval):
         assert approval.chat_id is not None
         turns.schedule(approval.chat_id, user.id)
     return ApprovalOut.model_validate(approval)

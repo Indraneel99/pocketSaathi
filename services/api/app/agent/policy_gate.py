@@ -184,7 +184,13 @@ async def resolve(
     now = datetime.now(UTC)
     approval.decision = decision
     approval.resolved_at = now
-    details = {"tool": approval.tool, "approval_id": str(approval.id), "decision": decision}
+    details = {
+        "tool": approval.tool,
+        "approval_id": str(approval.id),
+        "decision": decision,
+        "decided_by": user.email,
+        "requested_at": approval.created_at.isoformat(),
+    }
     log_activity(session, user.id, "gate.decision", details, approval.task_id)
 
     if decision == "deny":

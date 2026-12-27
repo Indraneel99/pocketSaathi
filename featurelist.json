@@ -341,7 +341,7 @@
       "phase": "agent_core",
       "day": 2,
       "priority": "P0",
-      "status": "incomplete",
+      "status": "complete",
       "description": "Persistent background tasks with the state machine in docs/ARCHITECTURE.md section 7.",
       "implementation": [
         "services/api/app/worker/: asyncio worker started on app startup; picks queued tasks; max 1 running browser task per user, configurable global limit.",
@@ -359,7 +359,7 @@
         "F003",
         "F009"
       ],
-      "notes": ""
+      "notes": "Verified by tests/test_worker.py (real Postgres, committed rows): task runs to done with every step persisted and task.updated/task.step events; kill-and-restart (Worker.stop() leaves the row 'running', a new Worker resumes it) finishes with steps 0..5 exactly once; POST /api/tasks/{id}/cancel stops a running task within one step and a second cancel is 409; exclusive_per_user kinds never run two at once for a user; approval pause -> POST /api/approvals/{id} -> task resumes with the tool result; waiting_user -> POST /resume {reply} -> done; crashing handler -> failed and reported; unknown kinds left queued. Completion stores a role=event message and schedules a dispatcher turn; tests/test_dispatcher.py::test_task_finished_event_gets_a_reply_in_the_users_language checks the model reply in Hindi. Real app start/stop checked with uvicorn. No real task kinds registered yet: the browser task (F018) will be the first. Design in D023."
     },
     {
       "id": "F015",
@@ -389,7 +389,7 @@
       "phase": "agent_core",
       "day": 2,
       "priority": "P1",
-      "status": "incomplete",
+      "status": "complete",
       "description": "Audit trail of tool calls, gate decisions and task steps, viewable per task.",
       "implementation": [
         "activity_log rows written by the policy gate, worker and dispatcher.",
@@ -402,7 +402,7 @@
         "F013",
         "F014"
       ],
-      "notes": "Partly done in F013: the policy gate writes tool.run, gate.approval_requested, gate.decision and gate.allowed_by_grant rows (args clipped). Remaining: worker/task-step rows (F014) and GET /api/tasks/{id} returning steps + log entries."
+      "notes": "activity_log rows come from the policy gate (tool.run, gate.approval_requested, gate.decision with decided_by email + requested_at, gate.allowed_by_grant) and the worker (task.created/running/requeued/waiting_*/done/failed/cancel_requested/resumed_after_restart). GET /api/tasks/{id} returns steps + activity, GET /api/activity?task_id= lists entries. Verified in tests/test_worker.py::test_approval_pauses_and_resumes_task (gate.decision has decided_by and created_at). Task panel UI is F038."
     },
     {
       "id": "F017",

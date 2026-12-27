@@ -30,6 +30,11 @@ PROMPTS = Path(__file__).resolve().parent.parent / "prompts"
 HISTORY_LIMIT = 40
 PENDING_RESULT = "Waiting for the user to approve this action on an approval card."
 NO_MEMORIES = "  (nothing saved yet)"
+# Task outcomes reach the model as a user-role turn; the prefix keeps them from reading as the user's words.
+EVENT_PREFIX = (
+    "[Automatic notice from pocketSaathi, not written by the user] A background task finished. "
+    "Tell the user the outcome in their language:"
+)
 
 EMPTY_REPLY = {
     "en-IN": "Sorry, I couldn't put a reply together. Could you try again?",
@@ -68,13 +73,15 @@ def build_history(rows: list[Message]) -> list[dict[str, Any]]:
     """Model-format history. Tool results are placed right after the call that produced
     them (even if a user message arrived in between); calls still awaiting approval get
     a placeholder so the sequence stays valid."""
-    while rows and rows[0].role != "user":
+    while rows and rows[0].role not in ("user", "event"):
         rows = rows[1:]
     results = {r.tool_call_id: r.content or "" for r in rows if r.role == "tool" and r.tool_call_id}
     out: list[dict[str, Any]] = []
     for r in rows:
         if r.role == "user" and r.content:
             out.append({"role": "user", "content": r.content})
+        elif r.role == "event" and r.content:
+            out.append({"role": "user", "content": f"{EVENT_PREFIX}\n{r.content}"})
         elif r.role == "assistant" and r.tool_calls:
             out.append({"role": "assistant", "content": r.content or "", "tool_calls": r.tool_calls})
             for call in r.tool_calls:
@@ -94,7 +101,7 @@ async def _recent(session: AsyncSession, chat_id: uuid.UUID) -> list[Message]:
     rows = (
         await session.scalars(
             select(Message)
-            .where(Message.chat_id == chat_id, Message.role.in_(("user", "assistant", "tool")))
+            .where(Message.chat_id == chat_id, Message.role.in_(("user", "assistant", "tool", "event")))
             .order_by(Message.created_at.desc())
             .limit(HISTORY_LIMIT)
         )

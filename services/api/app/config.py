@@ -45,6 +45,7 @@ class Settings(BaseSettings):
 
     dispatcher_max_iterations: int = 12
     browser_max_steps: int = 30
+    worker_max_concurrent: int = 3
 
     gmail_poll_minutes: int = 5
     briefing_hour: int = 8

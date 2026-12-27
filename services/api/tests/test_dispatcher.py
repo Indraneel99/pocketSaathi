@@ -157,3 +157,19 @@ async def test_step_limit_ends_with_progress_reply(db, user_chat, fake_tools, fa
     rows, _ = await _roles(db, chat.id)
     assert rows[-1].meta == {"step_limit": True}
     assert dispatcher.STEP_LIMIT_NOTE in fake.seen[-1][-1]["content"]
+
+
+async def test_task_finished_event_gets_a_reply_in_the_users_language(db, user_chat, fake_model):
+    user, chat = user_chat
+    fake = fake_model(text("आपका टिकट बुक हो गया।"))
+    await add_message(db, chat, "user", "मेरा टिकट बुक करो", language="hi-IN")
+    await add_message(db, chat, "assistant", "ठीक है, मैं शुरू कर रहा हूँ।", language="hi-IN")
+    await add_message(db, chat, "event", '{"status": "done", "result": {"pnr": "123"}}')
+    await dispatcher._loop(db, user, chat)
+    rows, roles = await _roles(db, chat.id)
+    assert roles == ["user", "assistant", "event", "assistant"]
+    assert rows[-1].content == "आपका टिकट बुक हो गया।" and rows[-1].language == "hi-IN"
+    sent = fake.seen[0]
+    assert "Reply language: Hindi" in sent[0]["content"]
+    assert sent[-1]["role"] == "user" and sent[-1]["content"].startswith(dispatcher.EVENT_PREFIX)
+    assert '"pnr": "123"' in sent[-1]["content"]
