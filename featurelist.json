@@ -434,7 +434,7 @@
       "phase": "computer_use",
       "day": 3,
       "priority": "P0",
-      "status": "incomplete",
+      "status": "complete",
       "description": "The step loop that lets sarvam-105b complete a goal in the browser.",
       "implementation": [
         "services/api/app/agent/browser_agent.py; prompt in app/prompts/browser_agent.md with goal, relevant memories (e.g. address, resume summary) and rules.",
@@ -452,7 +452,7 @@
         "F017",
         "F013"
       ],
-      "notes": ""
+      "notes": "Done: app/agent/browser_agent.py (task kind 'browser', exclusive per user), prompt app/prompts/browser_agent.md, dispatcher tools computer_start_task / computer_task_status / computer_task_reply / computer_cancel_task (app/tools/computer.py), guards (30 steps, repeat/alternation/no-change loop detection -> ask_user, validation with one retry, 3 invalid steps -> fail), compact 15-line history keeping extract findings, step screenshots (D024, D025). The prompt has the goal and the dispatcher's details; memories are not passed yet because the memory layer (F022-F024) does not exist. Verified: make test (98 passed; tests/test_browser_agent.py runs the real worker + Postgres + headless Chromium with a scripted model: done, approval, deny, grants, stuck -> reply, login/payment pauses, step limit, invalid id, page-changed-after-approval). Live with sarvam-105b via scripts/browser_task.py, each from a blank tab, 3 consecutive runs: demo 1 books.toscrape Travel category, first three titles and prices: 3/3 (about 5 s); demo 2 httpbin.org/forms/post pizza order with fake data, all 9 fields, approval, submit, report: 3/3 (15-18 s). Demo 3, a train search on IRCTC / erail.in, does not pass: the stations are now picked from suggestions, but the date pickers defeat the model; it ends with the 'I am stuck, how should I continue' card (never hangs). End to end via chat (scripts/live_chat.py): the Hindi request for the Travel books answered in Hindi in 5.8 s. Step limit -> TaskFailed with findings (unit test)."
     },
     {
       "id": "F019",
@@ -460,7 +460,7 @@
       "phase": "computer_use",
       "day": 3,
       "priority": "P0",
-      "status": "incomplete",
+      "status": "complete",
       "description": "When the agent cannot proceed (login, captcha, OTP, payment, missing permission, missing info) it stops and tells the user exactly what it needs.",
       "implementation": [
         "request_access(kind, reason) and ask_user(question) available to both dispatcher and browser agent; task -> waiting_user.",
@@ -475,7 +475,7 @@
       "depends_on": [
         "F018"
       ],
-      "notes": ""
+      "notes": "Backend done: the browser agent's ask_user / request_access put the task in waiting_user with a localized question card (context.question.kind = question | login | otp | captcha | payment); forced pauses in code for typing into password fields (login), OTP fields (otp) and any non-navigation action on a payment page (card fields, UPI/checkout URLs); page notices for password, OTP, captcha and payment; stuck detection asks the user; the dispatcher relays questions and replies with computer_task_reply. Verified: unit tests test_typing_into_a_password_field_forces_a_login_request, test_payment_page_always_pauses, test_forced_pauses; live: 'Log in to github.com and list my private repositories' closed the cookie popup and paused with a kind=login card without touching the password field. The card's buttons (Take over / Reply / Cancel) are rendered by F037, take-over by F020."
     },
     {
       "id": "F020",
@@ -507,7 +507,7 @@
       "phase": "computer_use",
       "day": 3,
       "priority": "P0",
-      "status": "incomplete",
+      "status": "complete",
       "description": "Submit/book/apply/pay/send clicks in the browser require approval with a screenshot preview.",
       "implementation": [
         "Irreversible if model sets irreversible=true OR target element name matches deny-list keywords in en/hi/te/ta (pay, place order, submit, book, confirm, apply, send, delete and equivalents).",
@@ -522,7 +522,7 @@
         "F013",
         "F018"
       ],
-      "notes": ""
+      "notes": "Irreversible steps go through the policy gate as the external tool browser_action (D024): keyword list in en/hi/te/ta on the element label, or the model's flag on click / key press / submitting type (ignored for checkboxes and radios). The approval preview has a page screenshot (screenshot_url), page URL/title, element label, action and the localized summary; allow_task grants are task + domain. Approved actions re-check the URL and element label before running; re-proposing a denied action is rejected. Verified: unit tests (approval then exactly one execution, deny, allow_task covers the same site, page changed after approval, keyword tests); live httpbin pizza form 3/3 runs with an approval card before submit; live deny: one card, not submitted, the agent finished with 'filled in the form ... the user denied clicking Submit order, so the order was not submitted'. Rendering the card with the screenshot in the web UI is F037."
     },
     {
       "id": "F022",

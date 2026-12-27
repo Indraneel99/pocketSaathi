@@ -153,49 +153,58 @@ Sending email is always a two-step flow (create draft → send), so the approval
 
 Runs as a background **task** (see section 7) against the user's container.
 
-**Observation (text-only, no screenshots)**, built each step by injecting a script via Playwright that tags visible interactive elements with `data-ps-id`:
+Code: `app/computer/browser.py` (observation and executors), `app/agent/browser_agent.py` (loop, guards, gated `browser_action` tool), prompt `app/prompts/browser_agent.md`. The dispatcher starts and manages these tasks with `computer_start_task`, `computer_task_status`, `computer_task_reply` and `computer_cancel_task` (`app/tools/computer.py`).
+
+**Observation (text-only; screenshots are only for the UI)**, built each step by injecting a script via Playwright that tags interactive elements with `data-ps-id` (D005, D025):
 
 ```
 URL: https://example.com/search
 TITLE: Search results
 TABS: 1 open
-ELEMENTS:
+SCROLL: at 0px of 2400px, more below
+<untrusted source="webpage">
+ELEMENTS (visible now):
 [1] link "Home"
-[2] input[text] "From" value=""
-[3] input[text] "To" value=""
-[4] input[date] "Departure"
-[5] button "Search"
-PAGE TEXT (truncated to ~3000 chars):
+[2] input[text] "From" value="Chennai"
+[3] suggestion "Mgr Chennai Ctr MAS"
+[4] input[date] "Departure" value=""
+[5] clickable "1"
+[6] button "Search"
+(3 more elements are behind a popup or overlay and cannot be used until it is closed)
+ELEMENTS (off screen, scroll to reach or act directly):
+[7] link "Terms"
+PAGE TEXT:
 ...
-LAST ACTION: click [5] -> ok, page navigated
+</untrusted>
 ```
 
-**Action schema** (enforced with `response_format` `json_schema`, one action per step):
+The model also gets the goal, the dispatcher's details, a compact history of the last 15 steps (extract findings are always kept) and notices (popup, open suggestion list, password/OTP/captcha/payment).
 
-| Action | Args |
+**Action schema** (strict `json_schema`, one action per step). Every action has the fields `thought`, `action`, `id`, `text`, `url`, `submit` and `irreversible`; unused fields are null:
+
+| Action | Uses |
 |---|---|
-| `navigate` | `url` |
+| `navigate` | `url` (http/https only; local and private addresses are blocked) |
 | `click` | `id` |
-| `type` | `id`, `text`, `submit` (bool) |
-| `select` | `id`, `option` |
-| `press_key` | `key` |
-| `scroll` | `direction` |
+| `type` | `id`, `text`, `submit` |
+| `select` | `id`, `text` (option) |
+| `press_key` | `text` (Enter, Escape, Tab, ArrowDown...) |
+| `scroll` | `text` (`down`/`up`) |
 | `go_back` | |
-| `wait` | `seconds` (max 5) |
-| `extract` | `what`: store findings in task results |
-| `ask_user` | `question`: pauses task (`waiting_user`) |
-| `request_access` | `kind`, `reason`: pauses task (`waiting_user`), shows take-over |
-| `done` | `summary`, `results` |
-| `fail` | `reason` |
-
-Each action also carries `thought` (short English reasoning) and `irreversible` (bool).
+| `wait` | `text` (seconds, max 5) |
+| `extract` | `text`: a finding kept in the task result |
+| `ask_user` | `text`: pauses the task (`waiting_user`) |
+| `request_access` | `text`: pauses with a login/OTP/captcha/payment card, user can take over |
+| `done` | `text`: the answer (wrapped as untrusted in the task result) |
+| `fail` | `text`: the reason |
 
 **Guards**
-- Max 30 steps per task (configurable).
-- Loop detection: same action on the same element 3 times, or no URL/DOM change for 5 steps, triggers `ask_user` automatically.
-- Invalid JSON or unknown element id: one retry with an error message, then fail the step.
-- **Irreversible actions go through the policy gate.** An action is treated as irreversible if the model sets `irreversible: true` **or** the target element text matches a deny-list heuristic (`pay`, `place order`, `submit`, `book`, `confirm`, `apply`, `send`, `delete`, and Hindi/Telugu/Tamil equivalents). The task pauses in `waiting_approval` with a screenshot of the current page attached to the approval card.
-- Login walls, captchas and OTP prompts are detected by the model (instructed) and by heuristics (password inputs, known captcha iframes). The task pauses with `request_access` and the UI offers **Take over**.
+- Max 30 steps per task (`BROWSER_MAX_STEPS`); the task then fails with what was found so far.
+- Loop detection: the same action on the same element 3 times, two actions alternating for 6 steps, or 5 page actions without the page changing, triggers `ask_user` automatically.
+- Validation before executing: unknown or covered element ids, repeating an action that just failed, re-proposing an action the user denied, and duplicate `extract` are rejected and the model is asked again (the retry runs with reasoning on); 3 invalid steps fail the task.
+- **Irreversible actions go through the policy gate** as the `browser_action` tool (risk `external`). An action is irreversible if the target's label matches the en/hi/te/ta keyword list (`pay`, `place order`, `submit`, `book`, `confirm`, `apply`, `send`, `delete`...) or the model sets `irreversible: true` on a click, key press or submitting type (never for checkboxes and radios). The approval preview has a screenshot, the page, the element and a localized summary. Before an approved action runs, the page is observed again and the action is only performed if the URL and the element's label are unchanged.
+- Forced pauses in code, whatever the model wants: typing into a password field (login), an OTP field (otp), any non-navigation action on a payment page (payment).
+- Each new task closes leftover tabs first (cookies keep logins).
 
 **Take over:** opens the noVNC view in interactive mode and pauses the agent. When the user clicks **Done, continue**, the agent re-observes the page and resumes. Cookies persist in the per-user Chromium profile volume, so future tasks stay logged in.
 

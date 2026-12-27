@@ -4,8 +4,8 @@ Running log of work on pocketSaathi. Newest session at the top. Every agent sess
 
 ## Current status
 
-- **Phase:** Day 2 agent core done. Complete: F001–F016, F027, F044.
-- **Next steps:** Day 3 computer use: F017 browser observation, F018 browser sub-agent (first real task kind on the F014 worker), F019–F021.
+- **Phase:** Day 3 computer use mostly done. Complete: F001–F019, F021, F027, F044.
+- **Next steps:** F020 live view + take-over in the web UI, then the memory layer (F022–F026) and the main app UI with cards and task panel (F036–F038).
 - **Hackathon timeline:** 5 days. Day plan is in `docs/ARCHITECTURE.md` section 11 and in each feature's `day` field.
 - **Known risks:**
   - Sarvam 105B reliability on multi-step browser control. Mitigation: text-based page observation, step limits, stop-and-ask behaviour, Gmail/Calendar via APIs not the browser. Validate on Day 1 (`F005`).
@@ -28,6 +28,24 @@ Template (copy for each session):
 - **Blockers / notes for next agent:**
   - ...
 -->
+
+### 2026-12-27 (evening): Day 3 browser agent: observation, sub-agent loop, access pauses, gating
+- **Agent:** Claude (Grok Build)
+- **Features worked on:** F017 (complete, committed earlier), F018 (complete), F019 (complete), F021 (complete)
+- **Done:**
+  - F018: `app/agent/browser_agent.py` task kind `browser` with validation, loop guards, compact history and screenshots; dispatcher tools `computer_start_task` / `_status` / `_reply` / `_cancel` (`app/tools/computer.py`); the dispatcher prompt lists unfinished tasks and the next 7 dates; the dispatcher does not restart failed tasks unless asked.
+  - F019/F021: forced login/OTP/payment pauses and the irreversible keyword list in code; irreversible steps go through the gate as the hidden `browser_action` tool, with a screenshot preview and a re-check of the page before an approved action runs; a denied action can't be proposed again (D024).
+  - Observation made robust on real sites (D025): script-clickable elements (calendar days), `suggestion` rows from autocompletes, captions dropped, uncovered elements win the 150 slots, popups shown as a count, keyup-firing typing, truncation reports, recovery when a form is re-rendered, leftover tabs closed per task.
+  - Worker: `start(recover=False)` for dev scripts running next to the API (recovering had requeued the API's live task, so two tasks drove one browser).
+  - `scripts/browser_task.py` (runs a task with the real model, blank tab per run, `--approve`), `scripts/live_chat.py` follows task events; the smoke script uses the app's real browser prompt and schema.
+- **Verified by:** `make test` (98 passed), `make lint` clean; live runs listed in F018/F019/F021 notes (books 3/3, httpbin form with approval 3/3, deny, GitHub login card, Hindi chat end to end).
+- **Next steps:**
+  - F020: embed noVNC with take-over; `POST /api/tasks/{id}/resume` already re-runs the agent, which re-observes.
+  - F037: render `approval` (with `preview.screenshot_url`) and `task_question` cards (kinds question/login/otp/captcha/payment).
+- **Blockers / notes for next agent:**
+  - Train sites (IRCTC, erail.in) still fail at the date picker; the agent asks the user instead of hanging. Pick demo tasks on simple sites, or use take-over for the date. `BROWSER_REASONING=true` did not help there.
+  - `sarvam-105b` sometimes returns JSON with unescaped quotes in `thought`; `chat_json` retries, but it costs a few seconds.
+  - Live tests used fake form data only; don't run agent checks against the user's personal accounts.
 
 ### 2026-12-27 (later): Finish Day 2: live view, task worker, activity log
 - **Agent:** Claude (Grok Build)
