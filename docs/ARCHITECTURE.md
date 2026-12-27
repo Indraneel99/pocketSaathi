@@ -229,13 +229,14 @@ stateDiagram-v2
     queued --> running
     running --> waiting_approval: external / irreversible action
     running --> waiting_user: ask_user / request_access
-    waiting_approval --> running: approved
-    waiting_approval --> cancelled: denied
+    waiting_approval --> running: approved or denied (handler decides)
     waiting_user --> running: user replied / take-over finished
     running --> done
     running --> failed
     queued --> cancelled
-    running --> cancelled: user cancels
+    running --> cancelled: user cancels (within one step)
+    waiting_approval --> cancelled
+    waiting_user --> cancelled
     done --> [*]
     failed --> [*]
     cancelled --> [*]
@@ -243,6 +244,7 @@ stateDiagram-v2
 
 - The worker is an asyncio loop inside the API process that picks `queued` tasks, max 1 running browser task per user (one computer per user), a few globally.
 - Each step is persisted (`task_steps`) before the next starts, so on restart `running` tasks are resumed from their last step by re-observing the page.
+- A task kind is an async handler that is re-run from its persisted steps after a restart, approval or reply (D023). Pauses post a card in the task's chat. Task outcomes are stored as a `role="event"` message, which triggers a dispatcher turn.
 - Task updates are pushed to the UI as WebSocket events. When a task finishes, the dispatcher is invoked with the result so it can reply in the chat naturally ("Done. I found 3 trains; the cheapest AC 3-tier is...").
 
 ## 8. Memory layer with folders
@@ -333,7 +335,8 @@ erDiagram
 - `GET /folders`, `POST /folders`, `PATCH /folders/{id}`
 - `GET /folders/{id}/chats`, `POST /chats`, `PATCH /chats/{id}` (title, folder), `GET /chats/{id}/messages`
 - `POST /chats/{id}/messages` (text) · `POST /chats/{id}/voice` (audio upload)
-- `GET /tasks/{id}`, `POST /tasks/{id}/cancel`, `POST /tasks/{id}/resume` (after take-over)
+- `GET /tasks?chat_id=&active=`, `GET /tasks/{id}` (with steps and activity log), `POST /tasks/{id}/cancel`, `POST /tasks/{id}/resume` `{reply?}` (after a question or take-over)
+- `GET /activity?task_id=&limit=` (audit log: tool runs, gate decisions with `decided_by`, task state changes)
 - `POST /approvals/{id}` `{decision: allow_once | allow_task | deny}`
 - `GET /folders/{id}/memories`, `PATCH /memories/{id}`, `DELETE /memories/{id}`
 - `GET /suggestions`, `POST /suggestions/{id}` `{accept | dismiss}`
@@ -345,7 +348,7 @@ erDiagram
 **WebSocket** `/api/ws`: server → client events (payloads in `services/api/app/schemas.py`, mirrored in `apps/web/src/lib/api.ts`):
 `onboarding.progress`, `message.created`, `message.audio_ready`, `turn.status` (dispatcher busy/idle per chat), `chat.updated`, `chat.filed`, `task.updated`, `task.step`, `approval.requested`, `approval.resolved`, `suggestion.created`, `computer.status`, `memory.updated`.
 
-Messages with role `card` are inline cards (approval or access request); their `meta.type` says which, and approval cards embed the current approval state. Roles `tool` and tool-call-only `assistant` rows are stored for the model's history but never returned to the UI.
+Messages with role `card` are inline cards (approval or access request); their `meta.type` says which, and approval cards embed the current approval state. Role `event` rows (task outcomes for the model) are not returned to the UI either. Roles `tool` and tool-call-only `assistant` rows are stored for the model's history but never returned to the UI.
 
 ## 13. Security model (prototype level)
 

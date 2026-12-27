@@ -4,8 +4,8 @@ Running log of work on pocketSaathi. Newest session at the top. Every agent sess
 
 ## Current status
 
-- **Phase:** Day 2 agent core mostly done. Complete: F001–F007, F009–F013, F015, F027, F044. In progress: F008 (blocked on Docker Desktop). Not started on Day 2: F014 (task worker), F016 (activity log API, partly done).
-- **Next steps:** F014 task worker, then F016, then Day 3 computer use (F017–F021). Open Docker Desktop to finish F008 (live view through the proxy).
+- **Phase:** Day 2 agent core done. Complete: F001–F016, F027, F044.
+- **Next steps:** Day 3 computer use: F017 browser observation, F018 browser sub-agent (first real task kind on the F014 worker), F019–F021.
 - **Hackathon timeline:** 5 days. Day plan is in `docs/ARCHITECTURE.md` section 11 and in each feature's `day` field.
 - **Known risks:**
   - Sarvam 105B reliability on multi-step browser control. Mitigation: text-based page observation, step limits, stop-and-ask behaviour, Gmail/Calendar via APIs not the browser. Validate on Day 1 (`F005`).
@@ -28,6 +28,21 @@ Template (copy for each session):
 - **Blockers / notes for next agent:**
   - ...
 -->
+
+### 2026-12-27 (later): Finish Day 2: live view, task worker, activity log
+- **Agent:** Claude (Grok Build)
+- **Features worked on:** F008 (complete), F014 (complete), F016 (complete)
+- **Done:**
+  - F008: live view verified through the API proxy (noVNC page + websockify). Image fixes: no fluxbox toolbar/wallpaper, no Chromium "restore pages" or test-flag bubbles. The provisioner now recreates a user's container when the image was rebuilt (D022).
+  - F014: `app/worker/` with persistent tasks, an in-process asyncio worker (`SKIP LOCKED` claims, global cap `WORKER_MAX_CONCURRENT`, one exclusive kind per user), resume of `running` tasks on startup, cancel within one step, approval and question pauses that post cards in the chat, and `event` messages that make the dispatcher report outcomes (D023). Routes: `GET /api/tasks`, `GET /api/tasks/{id}`, `POST /api/tasks/{id}/cancel`, `POST /api/tasks/{id}/resume`.
+  - F016: `GET /api/tasks/{id}` includes steps and activity log, `GET /api/activity`; `gate.decision` rows now record `decided_by` and `requested_at`.
+  - Fixed: publishing a task event right after a commit touched the expired `updated_at` column (async lazy load error); `publish_task` now refreshes first.
+- **Verified by:** `make test` (49 passed, incl. 8 worker tests on real Postgres and a dispatcher test for task-finished replies), `make lint` clean, API start/stop with uvicorn.
+- **Next steps:**
+  - F017 browser observation, then F018 browser sub-agent registered as a task kind with `exclusive_per_user=True`, plus a `computer_start_task` dispatcher tool.
+- **Blockers / notes for next agent:**
+  - Task handlers must be idempotent per step and wrap page text in their `result` with `wrap_untrusted` (D023).
+  - There are no real task kinds yet; `tests/test_worker.py` registers test-only kinds.
 
 ### 2026-12-27: Day 2 agent core: chat API, dispatcher, Gmail/Calendar tools, policy gate
 - **Agent:** Claude (Grok Build)
