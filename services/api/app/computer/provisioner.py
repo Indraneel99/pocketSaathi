@@ -12,7 +12,7 @@ from pathlib import Path
 import docker
 import httpx
 import websockets
-from docker.errors import APIError, ImageNotFound, NotFound
+from docker.errors import APIError, DockerException, ImageNotFound, NotFound
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -245,6 +245,13 @@ async def reap_idle_once() -> int:
             try:
                 await stop_computer(session, row)
                 stopped += 1
+            except DockerException as e:
+                # Daemon gone (e.g. Docker Desktop quit): nothing is running, so the row is stale.
+                log.warning("Docker unavailable, marking %s stopped: %s", row.container_name, e)
+                row.status = "stopped"
+                row.cdp_port = None
+                row.novnc_port = None
+                await session.commit()
             except Exception:
                 log.exception("Failed to stop idle computer %s", row.container_name)
     return stopped
