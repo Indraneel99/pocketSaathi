@@ -410,7 +410,7 @@
       "phase": "computer_use",
       "day": 3,
       "priority": "P0",
-      "status": "incomplete",
+      "status": "complete",
       "description": "Playwright layer that connects to the user's computer and produces the text observation described in docs/ARCHITECTURE.md section 5.",
       "implementation": [
         "services/api/app/computer/browser.py: connect_over_cdp to the user's container; reuse the default context so the persistent profile is used.",
@@ -426,7 +426,7 @@
       "depends_on": [
         "F008"
       ],
-      "notes": ""
+      "notes": "app/computer/browser.py: connect() / open_user_browser() attach over CDP to the default (persistent profile) context and pick the visible tab; leaving only drops the connection. OBSERVE_JS tags visible interactive elements with data-ps-id (viewport first, cap 150, numbered in DOM order; hidden/aria-hidden skipped; styled checkboxes act on their label; passwords shown as '(filled)'; select options listed) and returns a page-text excerpt that follows the scroll position, plus signals (password/otp/card field, captcha) for F019. Observation.render() wraps elements + text as untrusted. Executors: navigate (public http(s) only, check_url blocks localhost/private IPs/file:/javascript:), click, type (+submit), select (fuzzy option match), press_key, scroll, go_back, wait; new tabs are followed; errors come back as ok=false with a reason. screenshot() + screenshot_file() for step JPEGs under MEDIA_DIR. Verified 2026-12-27: tests/test_browser.py (19 tests, headless Chromium on local HTML: labels, hidden elements, ids map 1:1, every executor, stale/unknown/disabled ids, wrong action for element kind, new tab, URL blocking). Live in the user's computer via scripts/observe_page.py: DuckDuckGo (search box found, type+Enter gave results, scroll moves the text excerpt), httpbin.org/forms/post (all 13 fields labelled correctly, radio click), books.toscrape.com listing (categories + book links, click into a book, go_back). Each action about 0.5-1.2 s, observation under 0.1 s."
     },
     {
       "id": "F018",

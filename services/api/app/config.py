@@ -43,6 +43,9 @@ class Settings(BaseSettings):
     computer_cpu_limit: float = 1.0
     computer_memory_limit: str = "2g"
 
+    # Step screenshots and audio; relative paths are resolved from the repo root.
+    media_dir: str = "data/media"
+
     dispatcher_max_iterations: int = 12
     browser_max_steps: int = 30
     worker_max_concurrent: int = 3
@@ -56,6 +59,11 @@ class Settings(BaseSettings):
         if isinstance(v, str):
             return json.loads(v) if v.strip() else {}
         return v
+
+    @property
+    def media_path(self) -> Path:
+        path = Path(self.media_dir)
+        return path if path.is_absolute() else REPO_ROOT / path
 
     @property
     def cookie_secure(self) -> bool:
