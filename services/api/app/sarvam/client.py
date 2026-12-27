@@ -9,6 +9,7 @@ import base64
 import json
 import logging
 import random
+import uuid
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal
@@ -160,7 +161,8 @@ def _parse_chat(resp: Any) -> ChatResult:
             args = {"_invalid_json": raw}
         calls.append(
             ToolCall(
-                id=_get(tc, "id"),
+                # Tool results are matched back by id, so never let it be empty.
+                id=_get(tc, "id") or f"call_{uuid.uuid4().hex[:16]}",
                 name=_get(fn, "name"),
                 arguments=args,
                 raw_arguments=raw if isinstance(raw, str) else json.dumps(raw),

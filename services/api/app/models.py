@@ -176,11 +176,15 @@ class Approval(TimestampMixin, Base):
     task_id: Mapped[uuid.UUID | None] = _fk("tasks.id", nullable=True)
     chat_id: Mapped[uuid.UUID | None] = _fk("chats.id", nullable=True)
     tool: Mapped[str] = mapped_column(String(64), nullable=False)
+    tool_call_id: Mapped[str | None] = mapped_column(String(80))
     args: Mapped[Any] = mapped_column(JSONB, nullable=False)
     summary_localized: Mapped[str | None] = mapped_column(Text)
     preview: Mapped[Any | None] = mapped_column(JSONB)
+    # pending -> denied | executed | failed
     status: Mapped[str] = mapped_column(String(16), default="pending", nullable=False)
     decision: Mapped[str | None] = mapped_column(String(16))
+    result: Mapped[Any | None] = mapped_column(JSONB)
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class Grant(TimestampMixin, Base):
@@ -189,10 +193,13 @@ class Grant(TimestampMixin, Base):
     id: Mapped[uuid.UUID] = _uuid_pk()
     user_id: Mapped[uuid.UUID] = _fk("users.id")
     task_id: Mapped[uuid.UUID | None] = _fk("tasks.id", nullable=True)
+    chat_id: Mapped[uuid.UUID | None] = _fk("chats.id", nullable=True)
     tool: Mapped[str] = mapped_column(String(64), nullable=False)
+    # task: rest of one task; chat: dispatcher turns in one chat until expires_at
     scope_kind: Mapped[str] = mapped_column(String(16), nullable=False)
     domain: Mapped[str | None] = mapped_column(String(255))
     consumed: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class Memory(TimestampMixin, Base):

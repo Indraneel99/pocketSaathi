@@ -18,6 +18,95 @@ export type ComputerStatus = {
 
 export type LanguageCode = "en-IN" | "hi-IN" | "te-IN" | "ta-IN";
 
+// Mirrors services/api/app/schemas.py; keep both in sync.
+export type Folder = {
+  id: string;
+  name: string;
+  icon: string | null;
+  is_default: boolean;
+  chat_count: number;
+};
+
+export type Chat = {
+  id: string;
+  folder_id: string | null;
+  title: string | null;
+  kind: string;
+  created_at: string;
+  updated_at: string;
+};
+
+export type ApprovalStatus = "pending" | "denied" | "executed" | "failed";
+export type ApprovalDecision = "allow_once" | "allow_task" | "deny";
+
+export type Approval = {
+  id: string;
+  chat_id: string | null;
+  task_id: string | null;
+  tool: string;
+  args: Record<string, unknown>;
+  summary_localized: string | null;
+  preview: Record<string, unknown> | null;
+  status: ApprovalStatus;
+  decision: ApprovalDecision | null;
+  result: unknown;
+  created_at: string;
+  resolved_at: string | null;
+};
+
+export type Message = {
+  id: string;
+  chat_id: string;
+  role: "user" | "assistant" | "card";
+  content: string | null;
+  language: LanguageCode | null;
+  meta: Record<string, unknown> | null;
+  created_at: string;
+  approval: Approval | null;
+};
+
+export type ServerEvent =
+  | { type: "hello"; data: Record<string, never> }
+  | { type: "message.created"; data: { message: Message } }
+  | { type: "turn.status"; data: { chat_id: string; running: boolean } }
+  | { type: "chat.updated" | "chat.filed"; data: { chat: Chat } }
+  | { type: "approval.requested" | "approval.resolved"; data: { approval: Approval } }
+  | {
+      type:
+        | "task.updated"
+        | "task.step"
+        | "onboarding.progress"
+        | "message.audio_ready"
+        | "suggestion.created"
+        | "computer.status"
+        | "memory.updated";
+      data: Record<string, unknown>;
+    };
+
+// Next.js rewrites don't proxy websockets (D016), so connect to the API origin directly.
+const API_ORIGIN = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000";
+
+export function openEvents(onEvent: (e: ServerEvent) => void): () => void {
+  let ws: WebSocket | null = null;
+  let closed = false;
+  let retry = 0;
+  const connect = () => {
+    ws = new WebSocket(API_ORIGIN.replace(/^http/, "ws") + "/api/ws");
+    ws.onopen = () => {
+      retry = 0;
+    };
+    ws.onmessage = (m) => onEvent(JSON.parse(m.data) as ServerEvent);
+    ws.onclose = () => {
+      if (!closed) setTimeout(connect, Math.min(1000 * 2 ** retry++, 15000));
+    };
+  };
+  connect();
+  return () => {
+    closed = true;
+    ws?.close();
+  };
+}
+
 export const LANGUAGES: { code: LanguageCode; label: string; native: string }[] = [
   { code: "en-IN", label: "English", native: "English" },
   { code: "hi-IN", label: "Hindi", native: "हिन्दी" },
