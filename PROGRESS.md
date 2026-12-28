@@ -4,8 +4,8 @@ Running log of work on pocketSaathi. Newest session at the top. Every agent sess
 
 ## Current status
 
-- **Phase:** Day 5 demo hardening. Complete: F001–F041, F044.
-- **Next steps:** Deployment for judging (F042, P1), then backup video and submission (F043).
+- **Phase:** Day 5 demo hardening. Complete: F001–F042, F044. F043 is in progress.
+- **Next steps:** Fill the final hackathon form when Discord publishes it (F043). Public URL: https://35-187-241-106.sslip.io. Backup video: `docs/demo/pocketsaathi-demo.mp4`.
 - **Hackathon timeline:** 5 days. Day plan is in `docs/ARCHITECTURE.md` section 11 and in each feature's `day` field.
 - **Known risks:**
   - Sarvam 105B reliability on multi-step browser control. Mitigation: text-based page observation, step limits, stop-and-ask behaviour, Gmail/Calendar via APIs not the browser. Validate on Day 1 (`F005`).
@@ -13,6 +13,125 @@ Running log of work on pocketSaathi. Newest session at the top. Every agent sess
   - Bot detection / captchas on popular sites. Demo tasks should use sites that work, with take-over for logins.
 
 ## Session log
+
+### 2026-12-28: Backup demo video, README and submission notes
+- **Agent:** Grok 4.7 (Grok Build)
+- **Features worked on:** F043 (in_progress)
+- **Done:**
+  - Seeded labelled demo data, recorded a 2 min 15 s backup video of the demo script, and saved screenshots under `docs/screenshots/`.
+  - README now links the live URL, video, screenshots, Sarvam products and known limitations. `docs/SUBMISSION.md` has the form copy.
+  - Cleaned up the demo seed afterwards.
+- **Verified by:** Video duration 134.6 s. Extracted frames and screenshots show the mail summary, approval card, Tamil books task with titles and prices, Jobs memories, and the five-step Sarvam pipeline. `make lint` after formatting the recorder script.
+- **Next steps:**
+  - When Discord posts the final submission form, paste the values from `docs/SUBMISSION.md` using the Luma registration email.
+  - Fill the Discord submission form when it is published.
+- **Blockers / notes for next agent:**
+  - F043 stays `in_progress` until the submission form is filled. The FAQ says that form is shared on Discord before Dec 30.
+  - Google consent on the public URL still says sslip.io.
+  - Keep live Gmail checks scoped to `pocketSaathi demo:` or `pocketSaathi test:` mail.
+  - Unset sandbox `PLAYWRIGHT_BROWSERS_PATH` before `make test`.
+
+### 2026-12-28: Public sign-in and demo on the judging URL
+- **Agent:** Grok 4.7 (Grok Build)
+- **Features worked on:** F042 (complete)
+- **Done:**
+  - Confirmed Google now accepts `https://35-187-241-106.sslip.io/api/auth/google/callback`.
+  - Signed in on the public URL, finished onboarding, and reached `/app` with the computer Ready.
+  - Ran a demo: asked the agent to open example.com and report the heading. The computer opened the page; after one stuck-scroll pause and a user reply, the task finished with "Example Domain".
+- **Verified by:** Browser flow on https://35-187-241-106.sslip.io from landing page through Google consent, onboarding, and the completed task. `/api/health` still `{"status":"ok","db":"ok"}`.
+- **Next steps:**
+  - F043 backup video and submission.
+- **Blockers / notes for next agent:**
+  - Google consent currently says "sslip.io wants to access your Google Account" because that is the public host.
+  - The example.com demo needed a nudge after the browser agent looped on scrolls. Prefer the DEMO_SCRIPT sites for judging.
+  - SSH: `gcloud compute ssh pocketsaathi --project=pocketsaathi-518914 --zone=asia-southeast1-b`. App dir: `~/pocketsaathi`.
+  - Work is uncommitted; commit only if the user asks.
+
+### 2026-12-28: Public VM deploy in the pocketSaathi GCP project
+- **Agent:** Grok 4.7 (Grok Build)
+- **Features worked on:** F042 (in_progress)
+- **Done:**
+  - Used GCP project `pocketsaathi-518914`. Enabled Compute and DNS, reserved static IP `35.187.241.106`, opened 80/443, and created VM `pocketsaathi` (`e2-standard-4`, `asia-southeast1-b`).
+  - The project has no domain, so the public name is `35-187-241-106.sslip.io` (D040). Caddy obtained a Let's Encrypt certificate.
+  - Installed `libatomic1` in the API image so Playwright can start. Copied the working tree to the VM and started the production stack.
+- **Verified by:** `curl https://35-187-241-106.sslip.io/api/health` → `{"status":"ok","db":"ok"}`. Landing page 200 in the browser. Ports 8000 and 5432 are closed from the internet. Playwright driver starts in the API container. Google still returns `redirect_uri_mismatch` for the public callback.
+- **Next steps:**
+  - Add Google origin `https://35-187-241-106.sslip.io` and redirect `https://35-187-241-106.sslip.io/api/auth/google/callback` on the OAuth client in project pocketSaathi.
+  - Sign in on the public URL and run a demo scenario.
+- **Blockers / notes for next agent:**
+  - Cloud Console JavaScript did not load in the automation browser, and Computer Use lacks Accessibility/Screen Recording, so the OAuth client could not be edited from this session.
+  - SSH: `gcloud compute ssh pocketsaathi --project=pocketsaathi-518914 --zone=asia-southeast1-b`. App dir on the VM: `~/pocketsaathi`.
+  - Work is uncommitted; commit only if the user asks.
+
+### 2026-12-28: Browser tasks fail in the production API image
+- **Agent:** Grok 4.7 (Grok Build)
+- **Features worked on:** F042 (in_progress)
+- **Done:**
+  - Investigated the user's Wellfound and Naukri login attempts on `http://localhost`. Three browser tasks failed in about 150 ms with the generic "something went wrong" message.
+  - Root cause: the production API image (`python:3.12-slim-bookworm`) is missing `libatomic.so.1`, so Playwright's Node driver cannot start. The computer itself stayed Ready and noVNC still worked.
+- **Verified by:** API logs `Task ... crashed` with `playwright/driver/node: error while loading shared libraries: libatomic.so.1`. `ldd` inside `pocketsaathi-api-1` shows `libatomic.so.1 => not found`.
+- **Next steps:**
+  - Install `libatomic1` in `services/api/Dockerfile`, rebuild the API image, and retry a browser task.
+  - Then finish F042 on a public HTTPS URL.
+- **Blockers / notes for next agent:**
+  - Local `make api` is unaffected; this only hits the Docker API image.
+  - After Playwright starts, Google may still block sign-in inside the agent Chromium. That was not reached in this attempt.
+  - Work is uncommitted; commit only if the user asks.
+
+### 2026-12-28: Local Google sign-in on the production stack
+- **Agent:** Grok 4.7 (Grok Build)
+- **Features worked on:** F042 (in_progress)
+- **Done:**
+  - Rechecked Google OAuth: `http://localhost/api/auth/google/callback` is now accepted, and `http://localhost:8000/api/auth/google/callback` still works.
+  - Signed in on `http://localhost` with Google, finished onboarding, and landed on `/app`.
+  - Computer showed Ready and the noVNC live view connected. A new chat got a Sarvam reply describing Gmail, Calendar, and browser help.
+- **Verified by:** Browser flow on `http://localhost`: Google account chooser and consent, then `/onboarding` and `/app?welcome=1`. Chat reply arrived after "What can you help me with?". `GET /api/health` still `{"status":"ok","db":"ok"}`.
+- **Next steps:**
+  - Create a DNS name and VM, add the HTTPS origin and callback, then sign in and run a demo scenario on the public URL.
+- **Blockers / notes for next agent:**
+  - F042 acceptance still needs a public URL. GCP project `personal-projects-477710` had no VMs in the previous check.
+  - Local prod stack is still running on port 80. Recreate with `PUBLIC_ORIGIN` and `CADDY_SITE_ADDRESS` set.
+  - Keep live Gmail checks scoped to `pocketSaathi demo:` or `pocketSaathi test:` mail.
+  - Unset sandbox `PLAYWRIGHT_BROWSERS_PATH` before `make test`.
+  - Work is uncommitted; commit only if the user asks.
+
+### 2026-12-28: Local production stack smoke test
+- **Agent:** Grok 4.7 (Grok Build)
+- **Features worked on:** F042 (in_progress)
+- **Done:**
+  - Built and started `docker-compose.prod.yml` on this Mac at `http://localhost`. Health, landing page, and Caddy `/api` routing worked.
+  - Google sign-in from that origin failed: Google returned `redirect_uri_mismatch` for `http://localhost/api/auth/google/callback`. The existing registered URI is still only `http://localhost:8000/api/auth/google/callback`.
+  - Computer start first failed because Chromium CDP rejects Host `host.docker.internal`. The API now resolves `COMPUTER_HOST` to an IP (D039). After that, the computer became Ready and noVNC HTML loaded through Caddy.
+  - A throwaway user got a Sarvam chat reply through the prod stack, then was deleted with `DELETE /api/me/data`.
+- **Verified by:** `curl http://localhost/api/health` → `{"status":"ok","db":"ok"}`. Computer Ready + noVNC 200. Chat reply "Hello! How can I help you today?". `make test` 163 passed, `make lint` clean.
+- **Next steps:**
+  - Add Google origin `http://localhost` and redirect `http://localhost/api/auth/google/callback`, then sign in on the local prod stack.
+  - Create a DNS name and VM, then repeat sign-in and a demo scenario on the public HTTPS URL.
+- **Blockers / notes for next agent:**
+  - F042 acceptance still needs a public URL. GCP project `personal-projects-477710` currently has no VMs.
+  - Local prod stack is still running (`docker compose -f docker-compose.prod.yml`). Recreate with `PUBLIC_ORIGIN` and `CADDY_SITE_ADDRESS` set; `ps` without those vars prints blank-origin warnings.
+  - Keep live Gmail checks scoped to `pocketSaathi demo:` or `pocketSaathi test:` mail.
+  - Unset sandbox `PLAYWRIGHT_BROWSERS_PATH` before `make test`.
+  - Work is uncommitted; commit only if the user asks.
+
+### 2026-12-28: Production deploy stack
+- **Agent:** Grok 4.7 (Grok Build)
+- **Features worked on:** F042 (in_progress)
+- **Done:**
+  - Added `docker-compose.prod.yml` (Postgres, API, web, Caddy), API and web Dockerfiles, and `deploy/Caddyfile` so one HTTPS origin serves the app, `/api`, WebSockets and noVNC (D039).
+  - The API can run in Docker: `COMPUTER_HOST` / `COMPUTER_PUBLISH_HOST`, CDP websocket URL rewrite, and `docs/DEPLOY.md` with Google OAuth and firewall steps.
+  - `make prod-up` / `prod-down` and `.env.example` production variables.
+- **Verified by:** `make test` 163 passed, `make lint` clean. `docker compose -f docker-compose.prod.yml config` and Caddyfile validation succeeded. Local `compose up` did not finish (see blockers).
+- **Next steps:**
+  - Recover Docker Desktop, smoke-test the prod stack locally, then deploy to a VM with a DNS name.
+  - Add the deployed Google origin and redirect URI, add judge test users, sign in on the public URL and run a demo scenario.
+  - Then F043 backup video and submission.
+- **Blockers / notes for next agent:**
+  - F042 acceptance needs a public URL. There is no VM or domain in this session, and `gcloud` auth needs an interactive login.
+  - The Mac disk filled during the first image build (~1 GB free). Docker then returned containerd I/O errors. Docker Desktop was restarted; afterwards `docker info` hung. Ask the user to open Docker Desktop and clear any prompt, then retry `make prod-up`.
+  - Keep live Gmail checks scoped to `pocketSaathi demo:` or `pocketSaathi test:` mail on this personal inbox.
+  - Unset sandbox `PLAYWRIGHT_BROWSERS_PATH` before `make test`.
+  - Work is uncommitted; commit only if the user asks.
 
 ### 2026-12-28: Error handling and graceful failure
 - **Agent:** Grok 4.7 (Grok Build)

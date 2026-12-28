@@ -983,7 +983,7 @@
       "phase": "demo",
       "day": 5,
       "priority": "P1",
-      "status": "incomplete",
+      "status": "complete",
       "description": "Run the whole stack on one cloud VM with HTTPS.",
       "implementation": [
         "Single VM with Docker; docker-compose.prod.yml for db, api, web and a reverse proxy (Caddy) with automatic HTTPS.",
@@ -996,7 +996,7 @@
       "depends_on": [
         "F040"
       ],
-      "notes": ""
+      "notes": "Verified 2026-12-28 on https://35-187-241-106.sslip.io: Google sign-in, onboarding, computer Ready, live view, and a browser demo that opened example.com and reported the heading Example Domain. VM is pocketsaathi in GCP project pocketsaathi-518914. Browser agent needed one user reply after looping on scrolls. Google consent labels the app as sslip.io because that is the public host."
     },
     {
       "id": "F043",
@@ -1004,7 +1004,7 @@
       "phase": "demo",
       "day": 5,
       "priority": "P0",
-      "status": "incomplete",
+      "status": "in_progress",
       "description": "Record a backup video and prepare the hackathon submission.",
       "implementation": [
         "Record a 2 to 3 minute video of the demo script.",
@@ -1017,7 +1017,7 @@
       "depends_on": [
         "F040"
       ],
-      "notes": ""
+      "notes": "Backup video recorded at docs/demo/pocketsaathi-demo.mp4 (2 min 15 s): landing, scoped demo-mail summary, Priya reply with approval, Tamil books.toscrape task, Jobs memories, and the /demo Sarvam pipeline. README now has screenshots, the live URL, the video link, Sarvam products and known limitations. docs/SUBMISSION.md has the copy for the form. Verified 2026-12-28 by watching extracted frames and the screenshots. Remaining: the final Discord submission form is not published yet, so the form itself is not filled."
     },
     {
       "id": "F044",
