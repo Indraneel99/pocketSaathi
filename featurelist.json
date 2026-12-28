@@ -1,7 +1,7 @@
 {
   "project": "pocketSaathi",
   "description": "Source of truth for scope and status. Agents: set status to in_progress when starting a feature and complete only when every acceptance criterion is verified. Always update notes. See AGENTS.md section 4.",
-  "last_updated": "2026-12-27",
+  "last_updated": "2026-12-28",
   "status_values": [
     "incomplete",
     "in_progress",
@@ -483,7 +483,7 @@
       "phase": "computer_use",
       "day": 3,
       "priority": "P0",
-      "status": "incomplete",
+      "status": "complete",
       "description": "Embed the user's computer in the UI; let the user take control and hand back.",
       "implementation": [
         "Web component embedding noVNC (via the API proxy) in view-only mode by default.",
@@ -499,7 +499,7 @@
         "F008",
         "F019"
       ],
-      "notes": ""
+      "notes": "computers.user_control_since (migration 307cd794a16f); POST /api/computer/takeover and /release; GET /api/computer and computer.status report user_control and return an interactive noVNC URL only while the user is in control. The browser agent checks the flag before every model step and again right before input, pausing as waiting_user kind=takeover; browser_action refuses to run while set. POST /api/tasks/{id}/resume (and computer_task_reply) clear the flag and requeue in one transaction (D026). UI: LiveView + useComputer() on /app (Take over, Done continue / Hand back, banner, working indicator with the current step). Chromium policy disables the password manager and card autofill; password/OTP text the model tried is stored as (withheld). Also fixed: Tailwind was never processed (turbopack rule was missing in next.config.ts), so the app was unstyled. Verified 2026-12-28: tests/test_browser_agent.py (take-over pauses before the model, no input if the user takes over during the model call, approved action refused while in control, resume hands back); make test 101 passed, make lint clean. Live with sarvam-105b via scripts/takeover_check.py: login wall -> take over -> sign in -> Done continue -> task done and reported the logged-in message (2/2); mid-task take-over paused within ~0.5 s with 0 new agent steps for 3 s, then continued to done (2/2). UI driven in a real browser: view_only=1 while watching, view_only=0 and 'Done, continue' after Take over, back to view_only=1 after hand-back; screenshots show the styled live view and the working overlay."
     },
     {
       "id": "F021",

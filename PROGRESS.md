@@ -4,8 +4,8 @@ Running log of work on pocketSaathi. Newest session at the top. Every agent sess
 
 ## Current status
 
-- **Phase:** Day 3 computer use mostly done. Complete: F001–F019, F021, F027, F044.
-- **Next steps:** F020 live view + take-over in the web UI, then the memory layer (F022–F026) and the main app UI with cards and task panel (F036–F038).
+- **Phase:** Day 3 computer use done. Complete: F001–F021, F027, F044.
+- **Next steps:** memory layer (F022–F024, then F025), then the main app UI with cards and the task panel (F036–F038). F026 needs F036.
 - **Hackathon timeline:** 5 days. Day plan is in `docs/ARCHITECTURE.md` section 11 and in each feature's `day` field.
 - **Known risks:**
   - Sarvam 105B reliability on multi-step browser control. Mitigation: text-based page observation, step limits, stop-and-ask behaviour, Gmail/Calendar via APIs not the browser. Validate on Day 1 (`F005`).
@@ -28,6 +28,23 @@ Template (copy for each session):
 - **Blockers / notes for next agent:**
   - ...
 -->
+
+### 2026-12-28: Live view and take-over
+- **Agent:** Claude (Grok Build)
+- **Features worked on:** F020 (complete)
+- **Done:**
+  - Take-over flag on the computer (`user_control_since`), enforced by the browser agent before every step and before any input, and by the gated `browser_action` tool (D026). Take over / release endpoints; resuming a browser task hands control back in the same transaction.
+  - `/app` live view: view-only noVNC, Take over, "You are in control" banner, Done continue / Hand back, working indicator with the current step. `useComputer()` for the later three-pane layout (F036).
+  - Chromium managed policy turns off the password manager and card autofill. Password/OTP text the model tried to type is stored as `(withheld)`.
+  - Tailwind v4 was never processed (the turbopack loader was not registered), so every page was unstyled. Fixed in `next.config.ts`.
+  - Tests now use `pocketsaathi_test` (D027). With `make api` running, the dev worker had been claiming the tests' browser tasks and starting real computers.
+- **Verified by:** `make test` (101 passed), `make lint` clean; live `scripts/takeover_check.py` login 2/2 and mid-task 2/2; UI driven in a real browser (view-only, take-over, hand-back).
+- **Next steps:**
+  - F022 folder router, F023 memory extraction, F024 retrieval. The browser prompt still has no memories slot content until F024.
+- **Blockers / notes for next agent:**
+  - `make test` now needs `pocketsaathi_test` (`make test` runs `make test-db` first). Do not point tests at the dev database while the API is running.
+  - An action already executing when the user presses Take over still finishes (under a second); nothing new starts after that.
+  - Train date pickers still fail; demo browser tasks should stay on simple sites, with take-over for login.
 
 ### 2026-12-27 (evening): Day 3 browser agent: observation, sub-agent loop, access pauses, gating
 - **Agent:** Claude (Grok Build)

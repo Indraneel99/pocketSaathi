@@ -86,7 +86,8 @@ make migrate         # alembic upgrade head
 make computer-image  # docker build (uses Docker Desktop's desktop-linux builder if present)
 make api             # uvicorn app.main:app --reload --port 8000
 make web             # pnpm dev (Next.js on :3000, proxies /api to :8000)
-make test            # backend pytest
+make test-db         # create pocketsaathi_test (tests migrate it themselves; see D027)
+make test            # backend pytest on pocketsaathi_test, never the dev database
 make lint            # ruff + eslint + tsc
 make smoke           # live Sarvam validation script
 ```

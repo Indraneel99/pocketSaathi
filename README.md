@@ -74,7 +74,7 @@ make api                        # backend on http://localhost:8000
 make web                        # frontend on http://localhost:3000
 ```
 
-Other commands: `make test`, `make lint`, `make smoke` (live Sarvam model checks).
+Other commands: `make test` (uses a separate `pocketsaathi_test` database), `make lint`, `make smoke` (live Sarvam model checks).
 
 ## Docs
 

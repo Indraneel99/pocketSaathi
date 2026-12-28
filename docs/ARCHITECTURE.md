@@ -206,7 +206,7 @@ The model also gets the goal, the dispatcher's details, a compact history of the
 - Forced pauses in code, whatever the model wants: typing into a password field (login), an OTP field (otp), any non-navigation action on a payment page (payment).
 - Each new task closes leftover tabs first (cookies keep logins).
 
-**Take over:** opens the noVNC view in interactive mode and pauses the agent. When the user clicks **Done, continue**, the agent re-observes the page and resumes. Cookies persist in the per-user Chromium profile volume, so future tasks stay logged in.
+**Take over (D026):** `POST /api/computer/takeover` marks the computer as user-controlled and the live view switches to interactive noVNC. The agent checks this flag in code before every model step and right before any input, so a running task pauses (`waiting_user`, kind `takeover`) and an approved `browser_action` refuses to run. **Done, continue** (`POST /api/tasks/{id}/resume`, or "continue" in the chat) clears the flag and requeues the task in one transaction; the agent re-observes the page and resumes. **Hand back** without a waiting task calls `POST /api/computer/release`. Cookies persist in the per-user Chromium profile volume, so future tasks stay logged in; Chromium's password manager and card autofill are disabled by policy. UI: `apps/web/src/components/live-view.tsx` with `useComputer()` (`src/lib/use-computer.ts`).
 
 ## 6. Policy gate (our "Sentinel")
 
@@ -344,12 +344,12 @@ erDiagram
 - `GET /folders`, `POST /folders`, `PATCH /folders/{id}`
 - `GET /folders/{id}/chats`, `POST /chats`, `PATCH /chats/{id}` (title, folder), `GET /chats/{id}/messages`
 - `POST /chats/{id}/messages` (text) · `POST /chats/{id}/voice` (audio upload)
-- `GET /tasks?chat_id=&active=`, `GET /tasks/{id}` (with steps and activity log), `POST /tasks/{id}/cancel`, `POST /tasks/{id}/resume` `{reply?}` (after a question or take-over)
+- `GET /tasks?chat_id=&active=`, `GET /tasks/{id}` (with steps, activity log and `question` while `waiting_user`), `POST /tasks/{id}/cancel`, `POST /tasks/{id}/resume` `{reply?}` (after a question or take-over; also hands control back)
 - `GET /activity?task_id=&limit=` (audit log: tool runs, gate decisions with `decided_by`, task state changes)
 - `POST /approvals/{id}` `{decision: allow_once | allow_task | deny}`
 - `GET /folders/{id}/memories`, `PATCH /memories/{id}`, `DELETE /memories/{id}`
 - `GET /suggestions`, `POST /suggestions/{id}` `{accept | dismiss}`
-- `GET /computer` (status + noVNC URL), `POST /computer/restart`
+- `GET /computer` (status, noVNC URL, `user_control`), `POST /computer/start`, `POST /computer/restart`, `POST /computer/takeover`, `POST /computer/release`
 - `DELETE /me/data` (wipe everything, revoke Google token)
 
 - `GET /chats` (all chats, newest first) · `GET /approvals?status=pending`, `GET /approvals/{id}`
