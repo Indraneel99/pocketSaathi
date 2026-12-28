@@ -4,8 +4,8 @@ Running log of work on pocketSaathi. Newest session at the top. Every agent sess
 
 ## Current status
 
-- **Phase:** Day 4 UI complete. Complete: F001–F039, F044.
-- **Next steps:** Demo script and seed data (F040), then error handling (F041).
+- **Phase:** Day 5 demo hardening. Complete: F001–F040, F044.
+- **Next steps:** Error handling and graceful failure (F041), then deployment (F042) and backup video (F043).
 - **Hackathon timeline:** 5 days. Day plan is in `docs/ARCHITECTURE.md` section 11 and in each feature's `day` field.
 - **Known risks:**
   - Sarvam 105B reliability on multi-step browser control. Mitigation: text-based page observation, step limits, stop-and-ask behaviour, Gmail/Calendar via APIs not the browser. Validate on Day 1 (`F005`).
@@ -13,6 +13,21 @@ Running log of work on pocketSaathi. Newest session at the top. Every agent sess
   - Bot detection / captchas on popular sites. Demo tasks should use sites that work, with take-over for logins.
 
 ## Session log
+
+### 2026-12-28: Demo script and seed data
+- **Agent:** Grok 4.7 (Grok Build)
+- **Features worked on:** F040 (complete)
+- **Done:**
+  - `scripts/seed_demo.py` seeds labelled demo mail, calendar events and memories, polls the watcher, and cleans up afterwards (D037). From addresses use example.com so inserts are not skipped as SENT; Reply-To is the signed-in mailbox.
+  - `docs/DEMO_SCRIPT.md` documents browser sites, prompts in en/hi/te/ta, expected outcomes and fallbacks. `scripts/demo_run.py` rehearses the five scenarios with Gmail queries scoped to the demo prefix.
+  - Dispatcher and browser prompts now tell the agent to submit when the user asked, because the approval card is the confirmation. The extractor no longer stores a guessed "ask before submit" preference.
+- **Verified by:** `scripts/demo_run.py --runs 3` passed three consecutive rehearsals. `make test` 152 passed, `make lint` clean. Demo mail, events and memories were cleaned up afterwards.
+- **Next steps:**
+  - F041 error handling and graceful failure.
+- **Blockers / notes for next agent:**
+  - Keep live Gmail checks scoped to `pocketSaathi demo:` or `pocketSaathi test:` mail on this personal inbox.
+  - IRCTC/erail date pickers are still unreliable; use the seeded train email or take-over.
+  - Unset sandbox `PLAYWRIGHT_BROWSERS_PATH` before `make test`.
 
 ### 2026-12-28: Task panel and settings
 - **Agent:** Grok 4.7 (Grok Build)

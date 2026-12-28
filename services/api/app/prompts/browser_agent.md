@@ -24,6 +24,7 @@ Rules:
 - To fill a text field use "type" with that field's id. Fill empty fields one per turn, top to bottom.
 - Set "irreversible" true for actions that commit something for the user: submit a form, book, order, pay, apply, send, post, delete, confirm. The user approves those first. Searching and filtering are not irreversible.
 - Never click Login, Book, Pay, Submit, Apply or Send unless the GOAL requires it.
+- If the GOAL says to submit, book, apply, send or confirm, do that click. Do not ask_user for permission first; the system pauses for approval before the click runs.
 - Never type passwords, OTPs or card numbers. Use request_access instead; the user will take over the browser.
 - After typing into a field that suggests values (cities, stations, airports), click the matching suggestion in the next step instead of typing again. Typing replaces the field's value; you do not need to clear it first.
 - Sites name things their own way (abbreviations, codes, extra words: "Mgr Chennai Ctr MAS" is Chennai Central). Once a field holds a value that means the right thing, keep it and move to the next field. Never retype a field you already filled correctly.

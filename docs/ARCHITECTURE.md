@@ -381,6 +381,6 @@ Messages with role `card` are inline cards (approval or access request); their `
 
 1. **Telugu voice note:** "Is there anything important in my mail this week?" → summary in Telugu, interview email filed under Jobs, suggestion to add it to the calendar → approve → event created.
 2. **Hindi:** "Reply to Priya that I'll join the meeting but 15 minutes late" → draft shown on an approval card → allow → sent.
-3. **Tamil:** "Find a train from Chennai to Bengaluru next Friday morning" → live browser task → results summarised in Tamil; stops before payment with a take-over card.
-4. **English:** "Apply to this job posting with my resume details" → fills the form from memory (Jobs/Profile), pauses for approval before submit.
+3. **Tamil:** live browser task on https://books.toscrape.com (Travel titles and prices) summarised in Tamil. Train search on IRCTC-style sites is a stretch: the agent stops and asks, and the user can take over (see `docs/DEMO_SCRIPT.md`).
+4. **English:** "Fill the demo order form with my resume details" → fills https://httpbin.org/forms/post from memory (Jobs/Profile), pauses for approval before submit. Live browser sites are listed in `docs/DEMO_SCRIPT.md`.
 5. **Memory:** open the Jobs folder, show auto-filed chats and learned facts; forget one.

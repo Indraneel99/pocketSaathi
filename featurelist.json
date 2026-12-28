@@ -938,7 +938,7 @@
       "phase": "demo",
       "day": 5,
       "priority": "P0",
-      "status": "incomplete",
+      "status": "complete",
       "description": "A repeatable demo covering the scenarios in docs/ARCHITECTURE.md section 15.",
       "implementation": [
         "Dedicated demo Gmail account; scripts/seed_demo.py sends realistic emails (interview invite, train/flight confirmation, meeting request from 'Priya', a bill) and creates calendar events.",
@@ -953,7 +953,7 @@
         "F025",
         "F037"
       ],
-      "notes": ""
+      "notes": "scripts/seed_demo.py inserts labelled pocketSaathi demo mail, calendar events and Profile/Jobs/Travel memories, then polls the Gmail watcher (D037). docs/DEMO_SCRIPT.md has setup, browser sites, prompts in 4 languages, expected outcomes and fallbacks. Live computer demo uses books.toscrape.com and httpbin.org/forms/post; IRCTC-style train search is a stretch with take-over. Dispatcher/browser prompts tell the agent to submit when asked, because the approval card is the confirmation. Verified 2026-12-28: scripts/demo_run.py --runs 3 passed three consecutive scoped rehearsals (mail summary, Priya reply with approval, Travel books, form submit approval, forget Jobs memory). make test 152 passed, make lint clean. Demo seed was cleaned up afterwards."
     },
     {
       "id": "F041",
