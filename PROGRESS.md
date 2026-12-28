@@ -14,6 +14,19 @@ Running log of work on pocketSaathi. Newest session at the top. Every agent sess
 
 ## Session log
 
+### 2026-12-29: Deploy F045 to the public VM
+- **Agent:** Grok 4.7 (Grok Build)
+- **Features worked on:** F045 (already complete; deploy only)
+- **Done:**
+  - Pushed F045 (`b908916`) and copied the working tree to the VM without overwriting `.env`.
+  - The first restart failed because the macOS tar copy left `._*` AppleDouble files, and Alembic tried to load them as migrations. Removed those files, added `**/._*` to `.dockerignore`, rebuilt, and restarted.
+- **Verified by:** `curl https://35-187-241-106.sslip.io/api/health` returned `{"status":"ok","db":"ok"}`. The signed-in `/app` page loaded, and the computer panel showed Sleeping with Start computer. Sign-in on the VM no longer calls `ensure_computer`.
+- **Next steps:**
+  - F043 when the Discord submission form is published.
+- **Blockers / notes for next agent:**
+  - Future copies from this Mac should use `COPYFILE_DISABLE=1 tar` so AppleDouble files are not created.
+  - F043 stays in progress until the Discord submission form is filled.
+
 ### 2026-12-28: Start the computer only when a task needs it
 - **Agent:** Grok 4.7 (Grok Build)
 - **Features worked on:** F045 (complete)
