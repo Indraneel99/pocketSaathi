@@ -366,6 +366,7 @@ Messages with role `card` are inline cards (approval or access request); their `
 - Per-user containers on an isolated Docker network; the noVNC and CDP ports are bound to localhost and proxied through the API with a per-session token (never exposed directly).
 - Containers have CPU/memory limits and are stopped after 30 min idle (profile volume persists).
 - `DELETE /me/data` removes DB rows, the container and its volume, and revokes the Google token.
+- Production (F042) puts Caddy, the web app and the API on one HTTPS origin so the session cookie, WebSocket and noVNC iframe stay same-site (D016, D039). The API container reaches per-user computers through the Docker host; the VM firewall exposes only 22, 80 and 443.
 
 ## 14. 5-day plan
 

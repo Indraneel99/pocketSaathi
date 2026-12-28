@@ -1,0 +1,98 @@
+# Production stack for a single VM (F042). See docs/DEPLOY.md.
+#   docker compose -f docker-compose.prod.yml --env-file .env up -d --build
+
+name: pocketsaathi
+
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: pocketsaathi
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-pocketsaathi}
+      POSTGRES_DB: pocketsaathi
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pocketsaathi"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  api:
+    build:
+      context: .
+      dockerfile: services/api/Dockerfile
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://pocketsaathi:${POSTGRES_PASSWORD:-pocketsaathi}@db:5432/pocketsaathi
+      WEB_ORIGIN: ${PUBLIC_ORIGIN}
+      API_BASE_URL: ${PUBLIC_ORIGIN}
+      GOOGLE_REDIRECT_URI: ${PUBLIC_ORIGIN}/api/auth/google/callback
+      MEDIA_DIR: /data/media
+      COMPUTER_HOST: host.docker.internal
+      COMPUTER_PUBLISH_HOST: "0.0.0.0"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - media:/data/media
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health')",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 40s
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ./apps/web
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_API_BASE_URL: ${PUBLIC_ORIGIN}
+        API_BASE_URL: http://api:8000
+    environment:
+      API_BASE_URL: http://api:8000
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2-alpine
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      CADDY_SITE_ADDRESS: ${CADDY_SITE_ADDRESS}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - web
+      - api
+    restart: unless-stopped
+
+  computer-image:
+    build: ./sandbox/computer
+    image: pocketsaathi-computer:latest
+    profiles: ["build"]
+
+volumes:
+  pgdata:
+  media:
+  caddy_data:
+  caddy_config:

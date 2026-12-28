@@ -18,6 +18,7 @@ from docker.errors import APIError, DockerException, ImageNotFound, NotFound
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.computer.connect import computer_http, rewrite_debugger_url
 from app.computer.status import publish_computer
 from app.config import get_settings
 from app.db import SessionLocal
@@ -113,8 +114,8 @@ def _start_container(user_id: uuid.UUID) -> tuple[str, int, int]:
                 network=s.computer_network,
                 volumes={volume_name: {"bind": "/profile", "mode": "rw"}},
                 ports={
-                    CDP_CONTAINER_PORT: ("127.0.0.1", None),
-                    NOVNC_CONTAINER_PORT: ("127.0.0.1", None),
+                    CDP_CONTAINER_PORT: (s.computer_publish_host, None),
+                    NOVNC_CONTAINER_PORT: (s.computer_publish_host, None),
                 },
                 nano_cpus=int(s.computer_cpu_limit * 1e9),
                 mem_limit=s.computer_memory_limit,
@@ -158,7 +159,7 @@ async def _wait_for_cdp(port: int, wait_seconds: float = 60.0) -> None:
     async with httpx.AsyncClient(timeout=2.0) as http:
         while asyncio.get_running_loop().time() < deadline:
             try:
-                r = await http.get(f"http://127.0.0.1:{port}/json/version")
+                r = await http.get(computer_http(port, "/json/version"))
                 if r.status_code == 200:
                     return
             except httpx.HTTPError:
@@ -256,9 +257,10 @@ async def _close_browser_gracefully(cdp_port: int) -> None:
     kills it too fast, so logins would be lost. Ask it to quit first."""
     try:
         async with httpx.AsyncClient(timeout=3.0) as http:
-            ws_url = (await http.get(f"http://127.0.0.1:{cdp_port}/json/version")).json()[
-                "webSocketDebuggerUrl"
-            ]
+            ws_url = rewrite_debugger_url(
+                (await http.get(computer_http(cdp_port, "/json/version"))).json()["webSocketDebuggerUrl"],
+                cdp_port,
+            )
         async with websockets.connect(ws_url, max_size=None) as ws:
             await ws.send(json.dumps({"id": 1, "method": "Browser.close"}))
             with contextlib.suppress(TimeoutError, websockets.ConnectionClosed):

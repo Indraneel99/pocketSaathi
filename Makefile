@@ -1,4 +1,4 @@
-.PHONY: db computer-image migrate api web test-db test lint smoke
+.PHONY: db computer-image migrate api web test-db test lint smoke prod-build prod-up prod-down
 
 # Docker Desktop's own builder; avoids a stale default buildx builder hanging the build.
 BUILDER ?= $(shell docker buildx ls 2>/dev/null | grep -q '^desktop-linux' && echo desktop-linux)
@@ -36,3 +36,15 @@ lint:          ## Lint backend and frontend
 
 smoke:         ## Live Sarvam model validation (costs a few API calls)
 	cd services/api && uv run python scripts/smoke_sarvam.py
+
+prod-build:    ## Build production images, including the per-user computer
+	docker compose -f docker-compose.prod.yml --profile build build $(if $(BUILDER),--builder $(BUILDER)) computer-image
+	docker compose -f docker-compose.prod.yml --env-file .env build $(if $(BUILDER),--builder $(BUILDER))
+
+prod-up:       ## Start the production stack (needs PUBLIC_ORIGIN and CADDY_SITE_ADDRESS in .env)
+	docker compose -f docker-compose.prod.yml --profile build build $(if $(BUILDER),--builder $(BUILDER)) computer-image
+	docker compose -f docker-compose.prod.yml --env-file .env build $(if $(BUILDER),--builder $(BUILDER))
+	docker compose -f docker-compose.prod.yml --env-file .env up -d
+
+prod-down:     ## Stop the production stack
+	docker compose -f docker-compose.prod.yml down

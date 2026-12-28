@@ -174,15 +174,24 @@ export type ServerEvent =
       data: { id: string; folder_id: string | null; content: string; action: string };
     };
 
-// Next.js rewrites don't proxy websockets (D016), so connect to the API origin directly.
-const API_ORIGIN = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000";
+// Next.js rewrites don't proxy websockets (D016), so local dev talks to :8000.
+// Production is one origin behind Caddy, so the page origin is the API origin (D039).
+function eventsOrigin(): string {
+  const configured = process.env.NEXT_PUBLIC_API_BASE_URL;
+  if (configured) return configured;
+  if (typeof window !== "undefined") {
+    const { port, origin } = window.location;
+    if (!port || port !== "3000") return origin;
+  }
+  return "http://localhost:8000";
+}
 
 export function openEvents(onEvent: (e: ServerEvent) => void): () => void {
   let ws: WebSocket | null = null;
   let closed = false;
   let retry = 0;
   const connect = () => {
-    ws = new WebSocket(API_ORIGIN.replace(/^http/, "ws") + "/api/ws");
+    ws = new WebSocket(eventsOrigin().replace(/^http/, "ws") + "/api/ws");
     ws.onopen = () => {
       retry = 0;
     };

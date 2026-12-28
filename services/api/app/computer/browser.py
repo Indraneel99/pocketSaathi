@@ -13,14 +13,16 @@ from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlparse
+from urllib.parse import urlparse, urlunparse
 
+import httpx
 from playwright.async_api import BrowserContext, Page, async_playwright
 from playwright.async_api import Error as PlaywrightError
 from playwright.async_api import TimeoutError as PlaywrightTimeout
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agent.untrusted import wrap_untrusted
+from app.computer.connect import computer_http
 from app.computer.provisioner import ensure_computer
 from app.config import get_settings
 
@@ -672,12 +674,33 @@ async def _active_page(context: BrowserContext) -> Page:
     return pages[-1] if pages else await context.new_page()
 
 
+async def _reachable_cdp_url(cdp_url: str) -> str:
+    """Playwright follows Chromium's webSocketDebuggerUrl, which often names 127.0.0.1:9222.
+    Rewrite that to the host and published port we actually used to reach the computer."""
+    parsed = urlparse(cdp_url)
+    if parsed.scheme in ("ws", "wss") or not parsed.hostname or not parsed.port:
+        return cdp_url
+    try:
+        async with httpx.AsyncClient(timeout=5.0) as http:
+            advertised = (
+                (await http.get(cdp_url.rstrip("/") + "/json/version")).json().get("webSocketDebuggerUrl")
+            )
+    except (httpx.HTTPError, ValueError):
+        return cdp_url
+    if not advertised:
+        return cdp_url
+    scheme = "wss" if parsed.scheme == "https" else "ws"
+    rewritten = urlparse(advertised)._replace(scheme=scheme, netloc=f"{parsed.hostname}:{parsed.port}")
+    return urlunparse(rewritten)
+
+
 @contextlib.asynccontextmanager
 async def connect(cdp_url: str) -> AsyncIterator[Browser]:
     """Attach to a running Chromium over CDP. Leaving the block only drops the connection;
     the browser (and the user's tabs and logins) keep running."""
+    endpoint = await _reachable_cdp_url(cdp_url)
     async with async_playwright() as pw:
-        browser = await pw.chromium.connect_over_cdp(cdp_url, timeout=15000)
+        browser = await pw.chromium.connect_over_cdp(endpoint, timeout=15000)
         # The default context is the persistent /profile one, so logins are shared with take-over.
         context = browser.contexts[0] if browser.contexts else await browser.new_context()
         yield Browser(context, await _active_page(context))
@@ -686,7 +709,7 @@ async def connect(cdp_url: str) -> AsyncIterator[Browser]:
 @contextlib.asynccontextmanager
 async def open_user_browser(session: AsyncSession, user_id: uuid.UUID) -> AsyncIterator[Browser]:
     computer = await ensure_computer(session, user_id)
-    async with connect(f"http://127.0.0.1:{computer.cdp_port}") as browser:
+    async with connect(computer_http(computer.cdp_port)) as browser:
         yield browser
 
 

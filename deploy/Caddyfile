@@ -1,0 +1,16 @@
+# CADDY_SITE_ADDRESS is a public hostname (automatic HTTPS) or :80 for a local smoke test.
+{$CADDY_SITE_ADDRESS} {
+	encode gzip
+
+	handle /api/* {
+		reverse_proxy api:8000 {
+			transport http {
+				read_timeout 0
+			}
+		}
+	}
+
+	handle {
+		reverse_proxy web:3000
+	}
+}

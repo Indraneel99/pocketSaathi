@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.activity import log_activity
 from app.auth.deps import current_user
+from app.computer.connect import computer_http, computer_ws
 from app.computer.provisioner import (
     ComputerError,
     ensure_computer,
@@ -106,7 +107,7 @@ async def vnc_static(
     """Serve noVNC's web client from the user's container, so container ports are never public."""
     port = await _novnc_port(user, session)
     async with httpx.AsyncClient(timeout=10.0) as http:
-        r = await http.get(f"http://127.0.0.1:{port}/{path}")
+        r = await http.get(computer_http(port, f"/{path}"))
     headers = {k: v for k, v in r.headers.items() if k.lower() in ("content-type", "cache-control")}
     return Response(content=r.content, status_code=r.status_code, headers=headers)
 
@@ -133,7 +134,7 @@ async def vnc_websocket(
     await ws.accept(subprotocol=subprotocol)
     try:
         async with websockets.connect(
-            f"ws://127.0.0.1:{port}/websockify",
+            computer_ws(port, "/websockify"),
             subprotocols=[websockets.Subprotocol("binary")],
             max_size=None,
         ) as upstream:

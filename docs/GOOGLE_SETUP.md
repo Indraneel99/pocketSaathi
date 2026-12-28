@@ -33,7 +33,9 @@ Request offline access (`access_type=offline`, `prompt=consent`) to get a refres
 4. Create credentials → OAuth client ID → **Web application**:
    - Authorised JavaScript origin: `http://localhost:3000`
    - Authorised redirect URI: `http://localhost:8000/api/auth/google/callback`
-   - Add the deployed URLs too when deploying (F042).
+   - For the local production stack on port 80, also add origin `http://localhost` and redirect URI `http://localhost/api/auth/google/callback`.
+   - When deploying (F042), also add origin `https://YOUR_DOMAIN` and redirect URI `https://YOUR_DOMAIN/api/auth/google/callback`. See [`DEPLOY.md`](DEPLOY.md).
+   - Current judging host: origin `https://35-187-241-106.sslip.io` and redirect URI `https://35-187-241-106.sslip.io/api/auth/google/callback`.
 5. Put the client ID and secret in `.env` (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`).
 
 ## Demo account tip

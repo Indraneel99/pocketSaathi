@@ -42,6 +42,12 @@ class Settings(BaseSettings):
     computer_idle_minutes: int = 30
     computer_cpu_limit: float = 1.0
     computer_memory_limit: str = "2g"
+    # Host the API uses to reach published computer ports. Local API: 127.0.0.1.
+    # API in Docker: host.docker.internal (see D039).
+    computer_host: str = "127.0.0.1"
+    # Bind address for those published ports. Production API containers need 0.0.0.0
+    # so host.docker.internal can reach them; keep the VM firewall on 80/443 only.
+    computer_publish_host: str = "127.0.0.1"
 
     # Step screenshots and audio; relative paths are resolved from the repo root.
     media_dir: str = "data/media"
