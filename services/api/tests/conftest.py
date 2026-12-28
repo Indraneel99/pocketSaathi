@@ -1,16 +1,48 @@
+import os
+import subprocess
+import sys
 import uuid
+from pathlib import Path
 
-import pytest
-from sqlalchemy.exc import OperationalError
-from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from sqlalchemy.engine import make_url
 
-from app.agent import policy_gate
 from app.config import get_settings
-from app.db import engine as app_engine
-from app.models import Chat, User
-from app.tools import REGISTRY
-from app.tools.base import Risk, Tool, obj
-from tests.helpers import Recorder, no_preview
+
+# Tests commit real rows. On the dev database a running `make api` worker would claim the
+# tests' queued browser tasks and start real computers for throwaway users, so tests get
+# their own database (created once by `make test-db`). This must run before app.db creates
+# the engine.
+_dev_url = make_url(get_settings().database_url)
+TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL") or _dev_url.set(
+    database=f"{_dev_url.database}_test"
+).render_as_string(hide_password=False)
+os.environ["DATABASE_URL"] = TEST_DATABASE_URL
+get_settings.cache_clear()
+
+import pytest  # noqa: E402
+from sqlalchemy.exc import OperationalError  # noqa: E402
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine  # noqa: E402
+
+from app.agent import policy_gate  # noqa: E402
+from app.db import engine as app_engine  # noqa: E402
+from app.models import Chat, User  # noqa: E402
+from app.tools import REGISTRY  # noqa: E402
+from app.tools.base import Risk, Tool, obj  # noqa: E402
+from tests.helpers import Recorder, no_preview  # noqa: E402
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _migrated_test_database():
+    """Bring the test database to the latest migration (it inherits DATABASE_URL)."""
+    done = subprocess.run(
+        [sys.executable, "-m", "alembic", "upgrade", "head"],
+        cwd=Path(__file__).resolve().parents[1],
+        capture_output=True,
+        text=True,
+    )
+    if done.returncode != 0 and "does not exist" in done.stderr:
+        pytest.exit(f"Test database missing ({make_url(TEST_DATABASE_URL).database}): run `make test-db`")
+    # Any other failure (e.g. Postgres down) is left to the `db` fixture, which skips.
 
 
 @pytest.fixture(autouse=True)
