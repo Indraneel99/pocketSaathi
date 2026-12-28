@@ -188,3 +188,41 @@ async def test_onboarding_is_idempotent(db, onboard_user):
     assert second["skipped"] is True
     n = len((await db.scalars(select(EmailIndex).where(EmailIndex.user_id == user.id))).all())
     assert n == 3
+
+
+async def test_onboarding_progress_steps_are_kept(db, onboard_user):
+    from app.memory.indexer import current_progress_steps
+
+    user = onboard_user
+    await run_onboarding(db, user)
+    steps = current_progress_steps(user.id)
+    assert steps["inbox"].status == "done"
+    assert steps["calendar"].status == "done"
+    assert steps["memory"].status == "done"
+    assert steps["greeting"].status == "done"
+    assert steps["done"].status == "done"
+
+
+async def test_onboarding_status_requires_auth(db):
+    import httpx
+
+    from app.main import app
+
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as c:
+        res = await c.get("/api/onboarding")
+    assert res.status_code == 401
+
+
+async def test_relocalize_greeting_uses_new_language(db, onboard_user):
+    from app.memory.indexer import greeting_message, relocalize_greeting
+
+    user = onboard_user
+    await run_onboarding(db, user)
+    user.default_language = "hi-IN"
+    await db.commit()
+    text = await relocalize_greeting(db, user)
+    assert text
+    _chat, message = await greeting_message(db, user.id)
+    assert message is not None
+    assert message.language == "hi-IN"
+    assert message.content == text

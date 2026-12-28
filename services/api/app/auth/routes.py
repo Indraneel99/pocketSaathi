@@ -1,14 +1,15 @@
 import logging
 
+from docker.errors import DockerException
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Query
-from fastapi.responses import RedirectResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.deps import current_user
-from app.auth.google import REQUIRED_SCOPES, authorization_url, exchange_code
-from app.computer.provisioner import ensure_computer_background
+from app.auth.google import REQUIRED_SCOPES, authorization_url, exchange_code, revoke_google_token
+from app.computer.provisioner import ComputerError, delete_computer, ensure_computer_background
 from app.config import SUPPORTED_LANGUAGES, get_settings
 from app.db import get_session
 from app.memory.folders import seed_default_folders
@@ -179,9 +180,12 @@ async def update_me(
     user: User = Depends(current_user),
     session: AsyncSession = Depends(get_session),
 ) -> MeOut:
+    language_changed = False
+    was_onboarded = user.onboarded
     if patch.default_language is not None:
         if patch.default_language not in SUPPORTED_LANGUAGES:
             raise HTTPException(400, f"Unsupported language {patch.default_language}")
+        language_changed = patch.default_language != user.default_language
         user.default_language = patch.default_language
     if patch.voice_replies is not None:
         user.voice_replies = patch.voice_replies
@@ -190,4 +194,25 @@ async def update_me(
     if patch.onboarded is not None:
         user.onboarded = patch.onboarded
     await session.commit()
+    if language_changed and not was_onboarded:
+        from app.memory.indexer import relocalize_greeting
+
+        await relocalize_greeting(session, user)
     return await _me_out(session, user)
+
+
+@router.delete("/me/data")
+async def delete_my_data(
+    user: User = Depends(current_user), session: AsyncSession = Depends(get_session)
+) -> JSONResponse:
+    """Wipe this account: revoke Google, remove the computer, delete DB rows, sign out."""
+    await revoke_google_token(session, user)
+    try:
+        await delete_computer(session, user.id)
+    except (ComputerError, DockerException, OSError):
+        log.warning("Could not remove computer while deleting user %s", user.id, exc_info=True)
+    await session.delete(user)
+    await session.commit()
+    resp = JSONResponse({"deleted": True})
+    resp.delete_cookie(SESSION_COOKIE)
+    return resp

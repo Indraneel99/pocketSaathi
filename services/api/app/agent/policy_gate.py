@@ -23,6 +23,7 @@ from app.models import Approval, Grant, User
 from app.sarvam import SarvamError, get_sarvam
 from app.schemas import ApprovalEvent, ApprovalOut
 from app.tools.base import REGISTRY, Risk, Tool, ToolContext, ToolError
+from app.tools.calendar import conflict_warning
 
 log = logging.getLogger(__name__)
 
@@ -101,6 +102,13 @@ async def _summary(tool: Tool, args: dict[str, Any], preview: dict[str, Any], la
     return f"pocketSaathi wants to run {tool.name}. Please review the details."
 
 
+def _with_conflict_warning(summary: str, preview: dict[str, Any], language: str) -> str:
+    warning = conflict_warning(preview, language)
+    if warning and warning not in summary:
+        return f"{summary} {warning}"
+    return summary
+
+
 async def execute(
     ctx: ToolContext,
     name: str,
@@ -153,7 +161,9 @@ async def execute(
         tool_call_id=tool_call_id,
         args=args,
         preview=preview,
-        summary_localized=await _summary(tool, args, preview, ctx.language),
+        summary_localized=_with_conflict_warning(
+            await _summary(tool, args, preview, ctx.language), preview, ctx.language
+        ),
         status="pending",
     )
     ctx.session.add(approval)

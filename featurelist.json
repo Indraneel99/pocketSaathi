@@ -629,7 +629,7 @@
       "phase": "memory",
       "day": 4,
       "priority": "P0",
-      "status": "incomplete",
+      "status": "complete",
       "description": "Folders sidebar with chats and a per-folder Memories view where facts can be edited or forgotten.",
       "implementation": [
         "Sidebar: folders (icon, name, count) -> chats; new chat button; drag or menu to move a chat.",
@@ -645,7 +645,7 @@
         "F023",
         "F036"
       ],
-      "notes": ""
+      "notes": "GET /api/folders/{id}/memories, PATCH /api/memories/{id} and DELETE /api/memories/{id} list, edit and hard-delete facts (D034). The sidebar shows folder icons, unfiled new chats, a move menu, and a Memories button per folder. Memories can be edited or forgotten; chat.filed and memory.updated refresh the UI. Verified 2026-12-28: tests/test_memory_api.py (list/edit/forget, secrets rejected, other users 404, retrieve sees the edit and not the forgotten fact); make test 145 passed; make lint clean. Browser with a throwaway signed-in user: edited a Travel fact, forgot it, and a new chat appeared under Personal within 2 s with the auto title. Narrow 390px window opened Memories from the folder drawer."
     },
     {
       "id": "F027",
@@ -721,7 +721,7 @@
       "phase": "language_voice",
       "day": 4,
       "priority": "P1",
-      "status": "incomplete",
+      "status": "complete",
       "description": "Static UI text and generated card summaries in the user's language.",
       "implementation": [
         "apps/web/lib/i18n.ts dictionary for en, hi, te, ta covering buttons, labels, statuses, empty states.",
@@ -734,7 +734,7 @@
       "depends_on": [
         "F036"
       ],
-      "notes": ""
+      "notes": "apps/web/src/lib/i18n.ts has en/hi/te/ta strings for the app chrome, onboarding, chat, memories, computer and task panels. A Settings language switcher PATCHes /api/me. Approval cards show approval.summary_localized; access cards keep the backend's localized reason and add a localized kind label. Verified 2026-12-28: make lint clean. Throwaway signed-in user switched English → Hindi → Telugu → Tamil; Folders, Send and the approval label changed each time, and a Hindi approval summary stayed visible. make test was not re-run because this feature is frontend-only."
     },
     {
       "id": "F031",
@@ -787,7 +787,7 @@
       "phase": "proactive",
       "day": 4,
       "priority": "P2",
-      "status": "incomplete",
+      "status": "complete",
       "description": "Remind before events and flag overlaps.",
       "implementation": [
         "Job every 30 min: upcoming events within 30 min -> reminder message; overlapping events -> suggestion card.",
@@ -800,7 +800,7 @@
         "F012",
         "F031"
       ],
-      "notes": ""
+      "notes": "APScheduler runs calendar_check every CALENDAR_CHECK_MINUTES (default 30) and once at startup (D035). Events starting within 30 min post one Briefings reminder per event id. Overlapping busy pairs create one suggestion. calendar_create_event / update_event previews already listed conflicts; the policy gate now appends a localized warning, and the chat card shows it. Verified 2026-12-28: tests/test_calendar_check.py; make test 150 passed, make lint clean. Live scripts/calendar_check.py created labelled overlapping events; the approval summary named both titles, a reminder and an overlap suggestion were created, then the labelled events were deleted. Throwaway signed-in user saw the conflict warning on the approval card."
     },
     {
       "id": "F034",
@@ -828,7 +828,7 @@
       "phase": "ui",
       "day": 4,
       "priority": "P0",
-      "status": "incomplete",
+      "status": "complete",
       "description": "First-run screen: pick default language and voice preference, then watch setup progress.",
       "implementation": [
         "Step 1: choose language (English, हिन्दी, తెలుగు, தமிழ்) and voice replies on/off.",
@@ -842,7 +842,7 @@
         "F025",
         "F034"
       ],
-      "notes": ""
+      "notes": "Onboarding is two steps: language + voice replies, then a live progress list for computer, inbox, calendar and memory driven by GET /api/onboarding, onboarding.progress and computer.status. After indexing, PATCH /api/me rewrites the greeting if the chosen language changed (D033), the user is marked onboarded, and /app?welcome=1 opens the Briefings chat. Verified 2026-12-28: tests/test_onboarding.py (progress steps kept, greeting relocalized to hi-IN, status route requires auth); make test 142 passed; make lint clean. Browser: logged-out /onboarding redirects to /; a throwaway signed-in user picked Continue, setup finished without refresh, and /app?welcome=1 showed the Briefings greeting. Real Google sign-in was not repeated in this session."
     },
     {
       "id": "F036",
@@ -850,7 +850,7 @@
       "phase": "ui",
       "day": 4,
       "priority": "P0",
-      "status": "incomplete",
+      "status": "complete",
       "description": "Three-pane layout: folders sidebar, chat, right panel (live computer / task details).",
       "implementation": [
         "Left: folders and chats (F026). Center: chat with message bubbles, voice note button, text input, inline cards. Right: tabs for Computer (live view) and Task (steps/log); collapsible.",
@@ -863,7 +863,7 @@
       "depends_on": [
         "F009"
       ],
-      "notes": ""
+      "notes": "Three panes: folder sidebar with chats and New chat, center chat (bubbles, voice, cards as text), right Computer/Task tabs that collapse. Below lg, Folders and Computer open as drawers. useEvents() is the shared WebSocket hook. Verified 2026-12-28: make lint clean; signed-in throwaway user at 1280px saw folders, chat and computer, Hide/Show panel worked, and a message posted outside the page appeared without refresh; at 390px the folder drawer and computer drawer opened. Memories editing is F026. Approval buttons are F037. Cancel and the full step log are F038."
     },
     {
       "id": "F037",
@@ -871,7 +871,7 @@
       "phase": "ui",
       "day": 4,
       "priority": "P0",
-      "status": "incomplete",
+      "status": "complete",
       "description": "Inline cards for approvals, access requests and suggestions.",
       "implementation": [
         "Approval card: localized summary, preview (email draft text, event details or page screenshot), buttons Allow once / Allow for this task / Deny.",
@@ -887,7 +887,7 @@
         "F019",
         "F036"
       ],
-      "notes": ""
+      "notes": "Chat cards now show approval previews (draft, event, screenshot) with Allow once / Allow for this task / Deny; access and question cards with Take over / Reply / Cancel; pending suggestions with Accept / Dismiss. Resolved cards keep their final state. Accepting a suggestion returns chat_id, publishes chat.updated, and opens that chat (D036). Verified 2026-12-28: make test 150 passed, make lint clean. Throwaway signed-in user: Deny showed Denied and the draft preview; Cancel on a login card showed Cancelled; Reply on a question focused the composer; Dismiss/Accept updated suggestion cards and Accept opened the new chat; Take over started the computer, paused the agent, and showed the in-control banner."
     },
     {
       "id": "F038",
@@ -895,7 +895,7 @@
       "phase": "ui",
       "day": 4,
       "priority": "P1",
-      "status": "incomplete",
+      "status": "complete",
       "description": "Show running and past tasks with status, steps and activity log.",
       "implementation": [
         "List of tasks for the chat with status chips; click to see steps (thought, action, outcome, thumbnail) and log entries.",
@@ -909,7 +909,7 @@
         "F016",
         "F036"
       ],
-      "notes": ""
+      "notes": "Task pane lists the chat's tasks with status chips, step thought/action/outcome and screenshot thumbnails, the activity log, and Cancel for active tasks. task.updated and task.step keep the selected task live. Verified 2026-12-28: make lint clean. Throwaway signed-in user ran a live books.toscrape.com browser task; Step 1 then Step 2 appeared without refresh, a thumbnail and activity rows were visible, and Cancel marked the task Cancelled."
     },
     {
       "id": "F039",
@@ -917,7 +917,7 @@
       "phase": "ui",
       "day": 4,
       "priority": "P1",
-      "status": "incomplete",
+      "status": "complete",
       "description": "Language, voice, connections and delete-my-data.",
       "implementation": [
         "Language and voice reply preferences; reconnect Google; restart computer.",
@@ -930,7 +930,7 @@
         "F036",
         "F008"
       ],
-      "notes": ""
+      "notes": "Settings page at /settings: language, voice replies, reconnect Google, restart computer, and Delete all my data. DELETE /api/me/data revokes the Google token, removes the computer and volume, deletes the user (cascading DB rows) and clears the session cookie. Verified 2026-12-28: tests/test_settings.py; make test 152 passed; make lint clean. Throwaway signed-in user switched to Hindi, turned voice replies on, deleted data, landed on /, /api/me returned 401, and the user plus folders were gone from the database."
     },
     {
       "id": "F040",

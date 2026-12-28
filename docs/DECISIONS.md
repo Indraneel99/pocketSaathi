@@ -165,3 +165,23 @@ Format: **Context** (why it came up), **Decision**, **Consequences**.
 - **Context:** F032 needs a morning briefing with today's events, important unread mail, and pending work, in the user's language, with TTS. A full dispatcher turn could try tools or take actions.
 - **Decision:** `generate_briefing` fetches calendar, unread Gmail metadata, and pending tasks/approvals/suggestions, wraps external text as untrusted, and asks `sarvam-105b` (reasoning off) for a short briefing. The assistant message is posted in the Briefings chat with `meta.type=briefing`. Briefing messages are always spoken, even if `voice_replies` is off. `POST /api/briefings` is "Brief me now". The scheduler checks every 15 minutes and posts at most one scheduled briefing per user per local day at `BRIEFING_HOUR`.
 - **Consequences:** The scheduled job never sends mail or changes the calendar. Live checks scope unread mail to `subject:"pocketSaathi test:"`.
+
+## D033: Onboarding greeting is rewritten after the language picker
+- **Context:** F035 lets a new user pick a language after sign-in. D029 starts indexing immediately, so the greeting can be written in the default language before that choice.
+- **Decision:** The onboarding screen saves language and voice first, then shows live setup progress (`GET /api/onboarding` plus `onboarding.progress` and `computer.status`). If a greeting already exists in another language, `PATCH /api/me` rewrites it with `relocalize_greeting`. When indexing finishes, the UI marks the user onboarded and opens `/app?welcome=1` on the Briefings chat.
+- **Consequences:** Indexing still starts at sign-in, so setup can finish while the user is picking a language. The greeting the user sees matches the language they chose.
+
+## D034: Editing a memory re-embeds it; forgetting deletes the superseded chain
+- **Context:** F026 lets the user edit or forget a stored fact. Retrieval uses the stored embedding, and older facts stay in the table with `superseded_by` pointing at the replacement. A hard delete of only the active row would SET NULL that pointer and revive the old fact.
+- **Decision:** `PATCH /api/memories/{id}` scrubs secrets, updates the text, and re-embeds with the document prefix. `DELETE /api/memories/{id}` hard-deletes the active fact and every older fact it superseded. Both publish `memory.updated`.
+- **Consequences:** The next dispatcher or browser-agent turn sees the edited text, or no longer sees a forgotten fact. Secrets cannot be written back through the editor.
+
+## D035: Calendar reminders and conflict warnings are produced in code
+- **Context:** F033 needs a reminder before events, a suggestion when events overlap, and a conflict warning when the user is asked to create or move an event. Relying on the model to mention `preview.conflicts` is not reliable.
+- **Decision:** APScheduler runs `check_user` every `CALENDAR_CHECK_MINUTES` (default 30), and once at startup. Events starting within 30 minutes post one Briefings reminder per event id. Overlapping busy pairs create one suggestion per pair. After the approval summary is generated, the policy gate appends a localized sentence listing conflict titles from the preview.
+- **Consequences:** The warning is on the card even if the model omits it. Live checks create and delete labelled `pocketSaathi test:` events only.
+
+## D036: Accepting a suggestion returns the new chat id
+- **Context:** F037 renders suggestion cards. Accepting a suggestion already created a chat and started a dispatcher turn, but the POST response did not say which chat, so the UI could not open it.
+- **Decision:** `POST /api/suggestions/{id}` with `accept` sets `chat_id` on the returned suggestion and publishes `chat.updated` for the new chat. The chat UI opens that chat and keeps the accepted card visible with its final state.
+- **Consequences:** The sidebar refreshes from `chat.updated`. Listing suggestions still defaults to pending rows; the open chat keeps resolved cards in local state.

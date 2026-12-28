@@ -2,6 +2,8 @@ import asyncio
 import os
 from typing import Any
 
+import httpx
+from cryptography.fernet import InvalidToken
 from google.auth.exceptions import RefreshError
 from google.auth.transport.requests import Request
 from google.oauth2 import id_token
@@ -85,6 +87,27 @@ async def exchange_code(code: str, state: str, code_verifier: str) -> tuple[Cred
         return creds, claims
 
     return await asyncio.to_thread(_do)
+
+
+async def revoke_google_token(session: AsyncSession, user: User) -> None:
+    """Best-effort revoke of the stored refresh token. Local wipe still proceeds if this fails."""
+    token = await session.scalar(
+        select(OAuthToken).where(OAuthToken.user_id == user.id, OAuthToken.provider == "google")
+    )
+    if token is None:
+        return
+    try:
+        raw = decrypt(token.encrypted_refresh_token)
+    except (InvalidToken, ValueError):
+        return
+
+    def _revoke() -> None:
+        httpx.post("https://oauth2.googleapis.com/revoke", params={"token": raw}, timeout=10.0)
+
+    try:
+        await asyncio.to_thread(_revoke)
+    except (httpx.HTTPError, OSError):
+        pass
 
 
 async def get_google_credentials(session: AsyncSession, user: User) -> Credentials:

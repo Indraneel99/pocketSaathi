@@ -33,7 +33,7 @@ from app.memory.folders import FOLDER_DESCRIPTIONS, seed_default_folders
 from app.memory.retrieve import profile_facts
 from app.memory.router import list_folders, match_folder
 from app.memory.secrets import scrub_secrets
-from app.models import Chat, EmailIndex, User
+from app.models import Chat, EmailIndex, Message, User
 from app.sarvam import SarvamError, get_sarvam
 from app.schemas import OnboardingProgress
 from app.tools.email_text import headers
@@ -84,6 +84,7 @@ Status = Literal["started", "done", "error"]
 _locks: dict[uuid.UUID, asyncio.Lock] = {}
 _background: set[asyncio.Task[None]] = set()
 _progress: dict[uuid.UUID, OnboardingProgress] = {}
+_progress_steps: dict[uuid.UUID, dict[str, OnboardingProgress]] = {}
 
 
 @dataclass
@@ -116,6 +117,10 @@ def current_progress(user_id: uuid.UUID) -> OnboardingProgress | None:
     return _progress.get(user_id)
 
 
+def current_progress_steps(user_id: uuid.UUID) -> dict[str, OnboardingProgress]:
+    return dict(_progress_steps.get(user_id) or {})
+
+
 def publish_progress(
     user_id: uuid.UUID,
     step: Step,
@@ -126,6 +131,7 @@ def publish_progress(
 ) -> OnboardingProgress:
     payload = OnboardingProgress(step=step, status=status, detail=detail, emails_indexed=emails_indexed)
     _progress[user_id] = payload
+    _progress_steps.setdefault(user_id, {})[step] = payload
     bus.publish(user_id, "onboarding.progress", payload)
     return payload
 
@@ -504,6 +510,62 @@ async def _briefings_chat(session: AsyncSession, user_id: uuid.UUID) -> Chat:
 
 async def already_indexed(session: AsyncSession, user: User) -> bool:
     return bool(user.gmail_history_id)
+
+
+async def greeting_message(session: AsyncSession, user_id: uuid.UUID) -> tuple[Chat | None, Message | None]:
+    chat = await session.scalar(select(Chat).where(Chat.user_id == user_id, Chat.kind == "briefings"))
+    if chat is None:
+        return None, None
+    rows = (
+        await session.scalars(
+            select(Message)
+            .where(Message.chat_id == chat.id, Message.role == "assistant")
+            .order_by(Message.created_at.asc())
+        )
+    ).all()
+    for row in rows:
+        if (row.meta or {}).get("type") == "onboarding_greeting":
+            return chat, row
+    return chat, None
+
+
+async def relocalize_greeting(session: AsyncSession, user: User) -> str | None:
+    """Rewrite the onboarding greeting after the user picks a language (F035)."""
+    chat, message = await greeting_message(session, user.id)
+    if chat is None or message is None:
+        return None
+    if message.language == user.default_language:
+        return message.content
+
+    emails = list(
+        (
+            await session.scalars(
+                select(EmailIndex)
+                .where(EmailIndex.user_id == user.id)
+                .order_by(EmailIndex.received_at.desc().nulls_last())
+            )
+        ).all()
+    )
+    events: list[CalendarItem] = []
+    try:
+        events = await fetch_calendar(session, user)
+    except Exception:
+        log.exception("Could not refresh calendar while rewriting the onboarding greeting")
+    facts = [m.content for m in await profile_facts(session, user.id)]
+    greeting = await write_greeting(user, facts, events, emails)
+    message.content = greeting
+    message.language = user.default_language
+    message.audio_path = None
+    await session.commit()
+    await session.refresh(message)
+    from app.chat.service import to_out
+    from app.schemas import MessageCreated
+
+    bus.publish(user.id, "message.created", MessageCreated(message=await to_out(session, message)))
+    from app.voice.speak import maybe_speak_reply
+
+    await maybe_speak_reply(session, chat, message)
+    return greeting
 
 
 async def run_onboarding(

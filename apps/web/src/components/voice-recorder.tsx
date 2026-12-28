@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 
+import { useT } from "@/lib/language-context";
+
 const MAX_MS = 30_000;
 
 type Props = {
@@ -10,6 +12,7 @@ type Props = {
 };
 
 export function VoiceRecorder({ disabled, onRecorded }: Props) {
+  const t = useT();
   const [recording, setRecording] = useState(false);
   const [leftMs, setLeftMs] = useState(MAX_MS);
   const [error, setError] = useState<string | null>(null);
@@ -60,7 +63,7 @@ export function VoiceRecorder({ disabled, onRecorded }: Props) {
         if (remain === 0 && rec.state === "recording") rec.stop();
       }, 200);
     } catch {
-      setError("Microphone permission is needed for voice notes");
+      setError(t("micNeeded"));
     }
   }
 
@@ -80,7 +83,7 @@ export function VoiceRecorder({ disabled, onRecorded }: Props) {
           recording ? "bg-red-600 text-white" : "border border-border"
         } disabled:opacity-50`}
       >
-        {recording ? `Stop · ${seconds}s` : "Speak"}
+        {recording ? t("stopSeconds", { n: seconds }) : t("speak")}
       </button>
       {recording && (
         <div className="flex h-4 items-end gap-0.5" aria-hidden>

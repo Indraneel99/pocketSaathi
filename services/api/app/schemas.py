@@ -6,7 +6,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict
 
-from app.models import Approval, Chat, Folder, Message, Suggestion
+from app.models import Approval, Chat, Folder, Memory, Message, Suggestion
 
 
 class _Out(BaseModel):
@@ -88,6 +88,21 @@ class TaskDetailOut(TaskOut):
 MessageRole = Literal["user", "assistant", "card"]
 
 
+class MemoryOut(_Out):
+    id: uuid.UUID
+    folder_id: uuid.UUID | None
+    content: str
+    type: str
+    source: str
+    source_ref: str | None
+    created_at: datetime
+    updated_at: datetime
+
+
+def memory_out(memory: Memory) -> MemoryOut:
+    return MemoryOut.model_validate(memory)
+
+
 class SuggestionOut(_Out):
     id: uuid.UUID
     folder_id: uuid.UUID | None
@@ -95,6 +110,8 @@ class SuggestionOut(_Out):
     action: dict[str, Any] | None
     status: str
     created_at: datetime
+    # Set only on accept, so the UI can open the chat that starts the suggested work.
+    chat_id: uuid.UUID | None = None
 
 
 def suggestion_out(suggestion: Suggestion) -> SuggestionOut:

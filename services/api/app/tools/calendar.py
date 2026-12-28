@@ -9,6 +9,26 @@ from app.tools.google_api import calendar, execute
 MAX_EVENTS = 50
 MAX_SLOTS = 10
 DESCRIPTION_CHARS = 500
+CONFLICT_WARNING = {
+    "en-IN": "This overlaps with: {titles}.",
+    "hi-IN": "यह इनसे टकराता है: {titles}.",
+    "te-IN": "ఇది వీటితో ఢీకొంటుంది: {titles}.",
+    "ta-IN": "இது இவற்றுடன் மோதுகிறது: {titles}.",
+}
+
+
+def conflict_warning(preview: dict[str, Any] | None, language: str) -> str | None:
+    """Deterministic warning so an approval card always names overlapping events."""
+    if not preview:
+        return None
+    conflicts = preview.get("conflicts")
+    if not isinstance(conflicts, list) or not conflicts:
+        return None
+    titles = [str(item.get("title") or "(no title)") for item in conflicts if isinstance(item, dict)]
+    if not titles:
+        return None
+    lang = language if language in CONFLICT_WARNING else "en-IN"
+    return CONFLICT_WARNING[lang].format(titles=", ".join(titles))
 
 
 def _tz(ctx: ToolContext) -> ZoneInfo:

@@ -68,6 +68,17 @@ export type Message = {
   approval: Approval | null;
 };
 
+export type Memory = {
+  id: string;
+  folder_id: string | null;
+  content: string;
+  type: string;
+  source: string;
+  source_ref: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
 export type Suggestion = {
   id: string;
   folder_id: string | null;
@@ -75,6 +86,7 @@ export type Suggestion = {
   action: Record<string, unknown> | null;
   status: string;
   created_at: string;
+  chat_id?: string | null;
 };
 
 export type TaskStatus =
@@ -112,7 +124,38 @@ export type TaskStep = {
   created_at: string;
 };
 
+export type Activity = {
+  id: string;
+  task_id: string | null;
+  event: string;
+  details: Record<string, unknown> | null;
+  created_at: string;
+};
+
+export type TaskDetail = Task & {
+  steps: TaskStep[];
+  activity: Activity[];
+};
+
 export const ACTIVE_TASK_STATUSES: TaskStatus[] = ["queued", "running", "waiting_approval", "waiting_user"];
+
+export type OnboardingProgress = {
+  step: "inbox" | "calendar" | "memory" | "greeting" | "done";
+  status: "started" | "done" | "error";
+  detail: string | null;
+  emails_indexed: number | null;
+};
+
+export type OnboardingStatus = {
+  indexed: boolean;
+  emails_indexed: number;
+  history_id: string | null;
+  progress: OnboardingProgress | null;
+  steps: Partial<Record<OnboardingProgress["step"], OnboardingProgress>>;
+  computer: ComputerStatus;
+  greeting: Message | null;
+  briefings_chat_id: string | null;
+};
 
 export type ServerEvent =
   | { type: "hello"; data: Record<string, never> }
@@ -124,19 +167,11 @@ export type ServerEvent =
   | { type: "task.updated"; data: { task: Task } }
   | { type: "task.step"; data: { step: TaskStep } }
   | { type: "computer.status"; data: ComputerStatus }
-  | {
-      type: "onboarding.progress";
-      data: {
-        step: "inbox" | "calendar" | "memory" | "greeting" | "done";
-        status: "started" | "done" | "error";
-        detail: string | null;
-        emails_indexed: number | null;
-      };
-    }
+  | { type: "onboarding.progress"; data: OnboardingProgress }
   | { type: "suggestion.created"; data: { suggestion: Suggestion } }
   | {
       type: "memory.updated";
-      data: Record<string, unknown>;
+      data: { id: string; folder_id: string | null; content: string; action: string };
     };
 
 // Next.js rewrites don't proxy websockets (D016), so connect to the API origin directly.

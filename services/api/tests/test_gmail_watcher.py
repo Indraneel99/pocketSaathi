@@ -172,6 +172,8 @@ async def test_accept_suggestion_starts_a_chat_turn(suggest_client, monkeypatch)
     r = await c.post(f"/api/suggestions/{sid}", json={"decision": "accept"})
     assert r.status_code == 200
     assert r.json()["status"] == "accepted"
+    assert r.json()["chat_id"]
     assert len(scheduled) == 1
     chats = (await c.get("/api/chats")).json()
     assert any("Interview invite" in (ch.get("title") or "") for ch in chats)
+    assert any(ch["id"] == r.json()["chat_id"] for ch in chats)

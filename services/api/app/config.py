@@ -54,6 +54,7 @@ class Settings(BaseSettings):
 
     gmail_poll_minutes: int = 5
     briefing_hour: int = 8
+    calendar_check_minutes: int = 30
 
     @field_validator("language_voices", mode="before")
     @classmethod

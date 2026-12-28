@@ -8,7 +8,7 @@ import uuid
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.events import bus
@@ -99,6 +99,67 @@ def publish_memory(user_id: uuid.UUID, memory: Memory, action: str) -> None:
             action=action,
         ),
     )
+
+
+async def update_fact(session: AsyncSession, user: User, memory: Memory, content: str) -> Memory | None:
+    """Replace an active fact's text, re-embed it, and keep secrets out."""
+    if memory.user_id != user.id or memory.superseded_by is not None:
+        return None
+    cleaned = scrub_secrets(content)
+    if not cleaned or looks_like_secret(content) or looks_like_secret(cleaned):
+        return None
+    memory.content = cleaned
+    try:
+        [memory.embedding] = await get_sarvam().embed([cleaned], kind="document")
+    except SarvamError as e:
+        log.warning("Could not re-embed edited memory %s: %s", memory.id, e)
+        memory.embedding = None
+    await session.commit()
+    await session.refresh(memory)
+    publish_memory(user.id, memory, "edited")
+    return memory
+
+
+async def forget_fact(session: AsyncSession, user: User, memory: Memory) -> bool:
+    """Hard-delete an active fact and any older facts it superseded."""
+    if memory.user_id != user.id or memory.superseded_by is not None:
+        return False
+    to_delete = {memory.id}
+    changed = True
+    while changed:
+        changed = False
+        older = (
+            await session.scalars(
+                select(Memory.id).where(
+                    Memory.user_id == user.id,
+                    Memory.superseded_by.in_(to_delete),
+                )
+            )
+        ).all()
+        for older_id in older:
+            if older_id not in to_delete:
+                to_delete.add(older_id)
+                changed = True
+    folder_id = memory.folder_id
+    content = memory.content
+    memory_id = memory.id
+    # Null the self-FK first so Postgres can delete the chain in one statement.
+    for row in (await session.scalars(select(Memory).where(Memory.id.in_(to_delete)))).all():
+        row.superseded_by = None
+    await session.flush()
+    await session.execute(delete(Memory).where(Memory.id.in_(to_delete), Memory.user_id == user.id))
+    await session.commit()
+    bus.publish(
+        user.id,
+        "memory.updated",
+        MemoryUpdated(
+            id=str(memory_id),
+            folder_id=str(folder_id) if folder_id else None,
+            content=content,
+            action="forgotten",
+        ),
+    )
+    return True
 
 
 async def save_fact(

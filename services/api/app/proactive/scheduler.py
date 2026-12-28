@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import logging
+from datetime import datetime
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
 from app.config import get_settings
 from app.proactive.briefing import run_due_briefings
+from app.proactive.calendar_check import run_calendar_checks
 from app.proactive.gmail_watcher import poll_all_users
 
 log = logging.getLogger(__name__)
@@ -39,12 +41,25 @@ def start_scheduler() -> None:
         max_instances=1,
         coalesce=True,
     )
+    calendar_minutes = max(1, get_settings().calendar_check_minutes)
+    scheduler.add_job(
+        run_calendar_checks,
+        "interval",
+        minutes=calendar_minutes,
+        id="calendar_check",
+        replace_existing=True,
+        max_instances=1,
+        coalesce=True,
+        next_run_time=datetime.now(),
+    )
     scheduler.start()
     _scheduler = scheduler
     log.info(
-        "Scheduler started; Gmail watcher every %s min; briefing check every 15 min (hour %s)",
+        "Scheduler started; Gmail watcher every %s min; briefing check every 15 min (hour %s); "
+        "calendar check every %s min",
         minutes,
         get_settings().briefing_hour,
+        calendar_minutes,
     )
 
 

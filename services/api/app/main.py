@@ -16,6 +16,7 @@ from app.computer.routes import router as computer_router
 from app.config import get_settings
 from app.db import engine
 from app.demo.routes import router as demo_router
+from app.memory.memory_routes import router as memories_router
 from app.memory.routes import router as onboarding_router
 from app.proactive.briefing_routes import router as briefings_router
 from app.proactive.routes import router as suggestions_router
@@ -54,6 +55,7 @@ app.include_router(auth_router)
 app.include_router(computer_router)
 app.include_router(demo_router)
 app.include_router(onboarding_router)
+app.include_router(memories_router)
 app.include_router(chat_router)
 app.include_router(approvals_router)
 app.include_router(realtime_router)

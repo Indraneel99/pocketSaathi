@@ -9,8 +9,9 @@ from app.agent.turns import turns
 from app.auth.deps import current_user
 from app.chat.service import add_message, get_owned
 from app.db import get_session
+from app.events import bus
 from app.models import Chat, Suggestion, User
-from app.schemas import SuggestionOut, suggestion_out
+from app.schemas import ChatUpdated, SuggestionOut, chat_out, suggestion_out
 
 router = APIRouter(prefix="/api", tags=["suggestions"])
 
@@ -60,6 +61,9 @@ async def resolve_suggestion(
     await session.commit()
     await session.refresh(chat)
     await session.refresh(suggestion)
+    bus.publish(user.id, "chat.updated", ChatUpdated(chat=chat_out(chat)))
     await add_message(session, chat, "user", text, language=user.default_language)
     turns.schedule(chat.id, user.id)
-    return suggestion_out(suggestion)
+    out = suggestion_out(suggestion)
+    out.chat_id = chat.id
+    return out

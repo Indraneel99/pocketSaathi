@@ -4,8 +4,8 @@ Running log of work on pocketSaathi. Newest session at the top. Every agent sess
 
 ## Current status
 
-- **Phase:** Day 4 memory, voice, proactive, landing. Complete: F001–F025, F027–F029, F031–F032, F034, F044.
-- **Next steps:** Onboarding progress UI (F035), then the main three-pane UI (F036–F038). F026 needs F036. Suggestion cards UI is F037. F030 and F033 remain.
+- **Phase:** Day 4 UI complete. Complete: F001–F039, F044.
+- **Next steps:** Demo script and seed data (F040), then error handling (F041).
 - **Hackathon timeline:** 5 days. Day plan is in `docs/ARCHITECTURE.md` section 11 and in each feature's `day` field.
 - **Known risks:**
   - Sarvam 105B reliability on multi-step browser control. Mitigation: text-based page observation, step limits, stop-and-ask behaviour, Gmail/Calendar via APIs not the browser. Validate on Day 1 (`F005`).
@@ -13,6 +13,88 @@ Running log of work on pocketSaathi. Newest session at the top. Every agent sess
   - Bot detection / captchas on popular sites. Demo tasks should use sites that work, with take-over for logins.
 
 ## Session log
+
+### 2026-12-28: Task panel and settings
+- **Agent:** Grok 4.7 (Grok Build)
+- **Features worked on:** F038 (complete), F039 (complete)
+- **Done:**
+  - Task pane lists a chat's tasks with status chips, live steps (thought, action, outcome, thumbnail), the activity log, and Cancel for active tasks.
+  - Settings page: language, voice replies, reconnect Google, restart computer, and delete-all-data. `DELETE /api/me/data` revokes Google, removes the computer, wipes DB rows and signs the user out.
+- **Verified by:** `make test` 152 passed, `make lint` clean. Live books.toscrape.com task showed Step 1 then Step 2 without refresh, plus a thumbnail; Cancel marked it Cancelled. Throwaway user switched Settings to Hindi, enabled voice replies, deleted data, landed on `/`, and `/api/me` returned 401.
+- **Next steps:**
+  - F040 demo script and seed data.
+- **Blockers / notes for next agent:**
+  - Day 4 work is committed with this session.
+  - Unset sandbox `PLAYWRIGHT_BROWSERS_PATH` before `make test`; Chromium lives in `~/Library/Caches/ms-playwright`.
+  - Live checks must keep using throwaway users or labelled `pocketSaathi test:` mail, not the personal inbox.
+
+### 2026-12-28: Approval, access and suggestion cards
+- **Agent:** Grok 4.7 (Grok Build)
+- **Features worked on:** F037 (complete)
+- **Done:**
+  - Chat now renders approval cards with localized summaries, draft/event/screenshot previews, and Allow once / Allow for this task / Deny.
+  - Access and question cards have Take over / Reply / Cancel. Suggestions appear above the chat with Accept / Dismiss. Resolved cards keep their final state.
+  - Accepting a suggestion returns `chat_id`, publishes `chat.updated`, and opens the new chat (D036).
+- **Verified by:** `make test` 150 passed, `make lint` clean. Throwaway signed-in user denied an email approval (preview + Denied), cancelled a login card, focused the composer from a question Reply, dismissed and accepted suggestions (Accept opened the new chat), and Take over started the computer with the in-control banner.
+- **Next steps:**
+  - F038 task panel with live steps, then F039 settings.
+- **Blockers / notes for next agent:**
+  - Day 4 work through F037 is still uncommitted.
+  - Unset sandbox `PLAYWRIGHT_BROWSERS_PATH` before `make test`; Chromium lives in `~/Library/Caches/ms-playwright`.
+  - One browser-agent test (`test_runs_to_done_with_steps_screenshots_and_wrapped_result`) flaked once on `scheduled == [chat.id]` and passed on retry and on a full re-run.
+
+### 2026-12-28: Calendar reminders and conflict warnings
+- **Agent:** Grok 4.7 (Grok Build)
+- **Features worked on:** F033 (complete)
+- **Done:**
+  - Added a calendar check job that posts Briefings reminders for events starting within 30 minutes and creates a suggestion when two busy events overlap (D035).
+  - Calendar create/update approval cards now always include a localized conflict warning, and the chat UI shows that warning from the preview.
+- **Verified by:** `make test` 150 passed, `make lint` clean. Live `scripts/calendar_check.py` created labelled overlapping events; the approval summary named both titles, and a reminder plus overlap suggestion appeared. A throwaway signed-in user saw the conflict warning on the approval card. Labelled events were deleted afterwards.
+- **Next steps:**
+  - F037 approval, access and suggestion cards, then F038 task panel.
+- **Blockers / notes for next agent:**
+  - F033 and earlier Day 4 work are still uncommitted.
+  - Suggestion cards themselves are still F037; overlap suggestions already store `summary_localized`.
+  - Unset sandbox `PLAYWRIGHT_BROWSERS_PATH` before `make test`; Chromium lives in `~/Library/Caches/ms-playwright`.
+
+### 2026-12-28: Localised UI strings
+- **Agent:** Grok 4.7 (Grok Build)
+- **Features worked on:** F030 (complete)
+- **Done:**
+  - Added `apps/web/src/lib/i18n.ts` for en, hi, te and ta, and wired the app, onboarding, chat, memories, computer and task panels to it.
+  - Settings language switcher saves `default_language`. Approval cards render `summary_localized`; access cards keep the backend reason and add a localized kind label.
+- **Verified by:** `make lint` clean. Throwaway signed-in user switched English, Hindi, Telugu and Tamil; static strings and the approval card label changed, and the Hindi summary stayed on the card.
+- **Next steps:**
+  - F037 approval, access and suggestion cards, then F038 task panel.
+- **Blockers / notes for next agent:**
+  - F030 and earlier Day 4 UI work are still uncommitted.
+  - Suggestion cards themselves are F037; they already store `summary_localized`.
+
+### 2026-12-28: Memory UI
+- **Agent:** Grok 4.7 (Grok Build)
+- **Features worked on:** F026 (complete)
+- **Done:**
+  - Memory list/edit/forget API. Editing re-embeds the fact; forgetting deletes the superseded chain so old facts cannot come back (D034).
+  - Folder sidebar shows icons, unfiled chats, a move menu, and a Memories view per folder with inline edit and forget. `chat.filed` and `memory.updated` refresh the UI.
+- **Verified by:** `make test` 145 passed, `make lint` clean. Throwaway signed-in user edited and forgot a Travel fact; a new chat appeared under Personal within 2 seconds. Memories also opened from the folder drawer at 390px.
+- **Next steps:**
+  - F030 localised UI strings, then F037 approval cards and F038 task panel.
+- **Blockers / notes for next agent:**
+  - F026, and the earlier F035/F036 work, are still uncommitted.
+  - Live filing checks should use a harmless first message so the dispatcher does not start a browser task.
+
+### 2026-12-28: Onboarding and main layout
+- **Agent:** Grok 4.7 (Grok Build)
+- **Features worked on:** F035 (complete), F036 (complete)
+- **Done:**
+  - Onboarding saves language and voice, then shows live setup progress and opens Briefings with the greeting (D033).
+  - `/app` is a three-pane layout: folders and chats, chat, and a Computer/Task panel. Narrow windows use drawers. `useEvents()` shares the WebSocket.
+- **Verified by:** `make test` 142 passed (F035), `make lint` clean. Throwaway signed-in user: Continue reached the Briefings greeting; at 1280px the three panes worked and a message posted outside the page appeared without refresh; at 390px the folder and computer drawers opened.
+- **Next steps:**
+  - F037 approval and suggestion cards, then F026 and F038.
+- **Blockers / notes for next agent:**
+  - Real Google sign-in was not repeated.
+  - F035 and F036 are uncommitted.
 
 ### 2026-12-28: Briefing and landing
 - **Agent:** Grok 4.7 (Grok Build)

@@ -18,6 +18,7 @@ from docker.errors import APIError, DockerException, ImageNotFound, NotFound
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.computer.status import publish_computer
 from app.config import get_settings
 from app.db import SessionLocal
 from app.models import Computer
@@ -183,6 +184,7 @@ async def ensure_computer(session: AsyncSession, user_id: uuid.UUID) -> Computer
         row.status = "starting"
         row.last_error = None
         await session.commit()
+        publish_computer(row, user_id)
         try:
             container_id, cdp, novnc = await asyncio.to_thread(_start_container, user_id)
             await _wait_for_cdp(cdp)
@@ -190,6 +192,7 @@ async def ensure_computer(session: AsyncSession, user_id: uuid.UUID) -> Computer
             row.status = "error"
             row.last_error = str(e)
             await session.commit()
+            publish_computer(row, user_id)
             raise ComputerError(str(e)) from e
         row.container_id = container_id
         row.cdp_port = cdp
@@ -197,6 +200,7 @@ async def ensure_computer(session: AsyncSession, user_id: uuid.UUID) -> Computer
         row.status = "ready"
         row.last_active_at = datetime.now(UTC)
         await session.commit()
+        publish_computer(row, user_id)
         return row
 
 

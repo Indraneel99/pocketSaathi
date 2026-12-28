@@ -5,11 +5,11 @@ import { useCallback, useEffect, useState } from "react";
 import {
   ACTIVE_TASK_STATUSES,
   api,
-  openEvents,
   type ComputerStatus,
   type Task,
   type TaskStep,
 } from "@/lib/api";
+import { useEvents } from "@/lib/use-events";
 
 type DetailedTask = Task & { steps: TaskStep[] };
 
@@ -59,28 +59,28 @@ export function useComputer(enabled: boolean): ComputerControls {
       loadTask();
     }, 0);
     const poll = setInterval(refreshComputer, POLL_MS);
-    const close = openEvents((e) => {
-      if (e.type === "computer.status") setComputer(e.data);
-      if (e.type === "task.updated" && e.data.task.kind === COMPUTER_TASK_KIND) {
-        const t = e.data.task;
-        setLive((prev) => {
-          if (ACTIVE_TASK_STATUSES.includes(t.status)) {
-            return { task: t, step: prev.task?.id === t.id ? prev.step : null };
-          }
-          return prev.task?.id === t.id ? { task: null, step: null } : prev;
-        });
-      }
-      if (e.type === "task.step") {
-        const s = e.data.step;
-        setLive((prev) => (prev.task?.id === s.task_id ? { ...prev, step: s } : prev));
-      }
-    });
     return () => {
       clearTimeout(first);
       clearInterval(poll);
-      close();
     };
   }, [enabled, refreshComputer, loadTask]);
+
+  useEvents(enabled, (e) => {
+    if (e.type === "computer.status") setComputer(e.data);
+    if (e.type === "task.updated" && e.data.task.kind === COMPUTER_TASK_KIND) {
+      const t = e.data.task;
+      setLive((prev) => {
+        if (ACTIVE_TASK_STATUSES.includes(t.status)) {
+          return { task: t, step: prev.task?.id === t.id ? prev.step : null };
+        }
+        return prev.task?.id === t.id ? { task: null, step: null } : prev;
+      });
+    }
+    if (e.type === "task.step") {
+      const s = e.data.step;
+      setLive((prev) => (prev.task?.id === s.task_id ? { ...prev, step: s } : prev));
+    }
+  });
 
   const run = useCallback(async (fn: () => Promise<void>) => {
     setBusy(true);

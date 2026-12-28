@@ -289,7 +289,7 @@ flowchart LR
 |---|---|---|
 | Gmail watcher | every 5 min per user | Uses Gmail `history.list` from the last stored `historyId` (`app/proactive/gmail_watcher.py`). New emails are triaged (structured output: `importance`, `folder`, `suggested_action`, localized summary). Important ones create a **suggestion** in the right folder (e.g. "Interview invite from Razorpay. Add to calendar and draft a reply?"). Accepting starts a dispatcher turn; the card UI is F037. An expired historyId resets the cursor with no inbox backfill (D031). |
 | Morning briefing | 8:00 local time | `generate_briefing` gathers today's events, important unread emails, and pending tasks/approvals, then `sarvam-105b` writes a short briefing in the user's language (D032). Delivered in the `Briefings` chat with TTS audio. `POST /api/briefings` is "Brief me now". |
-| Calendar check | every 30 min | Reminders 30 min before events; detects overlaps and posts a suggestion. |
+| Calendar check | every 30 min | `app/proactive/calendar_check.py` posts a Briefings reminder for events starting within 30 min, and a suggestion when two busy events overlap. Creating or moving an event still puts conflicts on the approval preview, and the card summary always names them (D035). |
 
 Suggestions are not actions: accepting one starts a dispatcher turn with that intent, and any external action still goes through the policy gate.
 
@@ -348,9 +348,9 @@ erDiagram
 - `GET /activity?task_id=&limit=` (audit log: tool runs, gate decisions with `decided_by`, task state changes)
 - `POST /approvals/{id}` `{decision: allow_once | allow_task | deny}`
 - `GET /folders/{id}/memories`, `PATCH /memories/{id}`, `DELETE /memories/{id}`
-- `GET /suggestions`, `POST /suggestions/{id}` `{accept | dismiss}`
+- `GET /suggestions`, `POST /suggestions/{id}` `{accept | dismiss}` (accept returns `chat_id` of the new chat, D036)
 - `GET /computer` (status, noVNC URL, `user_control`), `POST /computer/start`, `POST /computer/restart`, `POST /computer/takeover`, `POST /computer/release`
-- `DELETE /me/data` (wipe everything, revoke Google token)
+- `DELETE /me/data` (wipe everything, revoke Google token, clear the session cookie)
 
 - `GET /chats` (all chats, newest first) · `GET /approvals?status=pending`, `GET /approvals/{id}`
 
