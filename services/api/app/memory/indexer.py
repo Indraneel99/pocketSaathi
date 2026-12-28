@@ -23,7 +23,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agent.untrusted import wrap_untrusted
-from app.auth.google import GoogleReconnectRequired, get_google_credentials
+from app.auth.google import GoogleReconnectRequired, GoogleTimeoutError, get_google_credentials
 from app.chat.service import add_message
 from app.db import SessionLocal
 from app.events import bus
@@ -37,7 +37,7 @@ from app.models import Chat, EmailIndex, Message, User
 from app.sarvam import SarvamError, get_sarvam
 from app.schemas import OnboardingProgress
 from app.tools.email_text import headers
-from app.tools.google_api import execute
+from app.tools.google_api import execute, execute_sync
 
 log = logging.getLogger(__name__)
 
@@ -206,7 +206,7 @@ async def fetch_inbox(
                 .get(userId="me", id=mid, format="metadata", metadataHeaders=META_HEADERS),
                 request_id=mid,
             )
-        await asyncio.to_thread(batch.execute)
+        await execute_sync(batch.execute)
 
     emails: list[InboxEmail] = []
     for mid in ids:
@@ -609,6 +609,8 @@ async def run_onboarding(
         except GoogleReconnectRequired:
             publish_progress(user.id, "inbox", "error", detail="reconnect Google")
             raise
+        except GoogleTimeoutError:
+            publish_progress(user.id, "inbox", "error", detail="inbox unavailable")
         except Exception as e:
             log.exception("Onboarding inbox fetch failed for %s", user.id)
             publish_progress(user.id, "inbox", "error", detail="inbox unavailable")
@@ -621,6 +623,8 @@ async def run_onboarding(
         except GoogleReconnectRequired:
             publish_progress(user.id, "calendar", "error", detail="reconnect Google")
             raise
+        except GoogleTimeoutError:
+            publish_progress(user.id, "calendar", "error", detail="calendar unavailable")
         except Exception:
             log.exception("Onboarding calendar fetch failed for %s", user.id)
             publish_progress(user.id, "calendar", "error", detail="calendar unavailable")

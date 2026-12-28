@@ -28,6 +28,7 @@ log = logging.getLogger(__name__)
 CDP_CONTAINER_PORT = "9223/tcp"
 NOVNC_CONTAINER_PORT = "6080/tcp"
 LABEL = "pocketsaathi.computer"
+START_TIMEOUT_SECONDS = 90.0
 
 _locks: dict[uuid.UUID, asyncio.Lock] = {}
 _background: set[asyncio.Task[None]] = set()
@@ -186,8 +187,16 @@ async def ensure_computer(session: AsyncSession, user_id: uuid.UUID) -> Computer
         await session.commit()
         publish_computer(row, user_id)
         try:
-            container_id, cdp, novnc = await asyncio.to_thread(_start_container, user_id)
+            container_id, cdp, novnc = await asyncio.wait_for(
+                asyncio.to_thread(_start_container, user_id), START_TIMEOUT_SECONDS
+            )
             await _wait_for_cdp(cdp)
+        except TimeoutError as e:
+            row.status = "error"
+            row.last_error = "Computer start timed out"
+            await session.commit()
+            publish_computer(row, user_id)
+            raise ComputerError(row.last_error) from e
         except (ComputerError, APIError, docker.errors.DockerException) as e:
             row.status = "error"
             row.last_error = str(e)

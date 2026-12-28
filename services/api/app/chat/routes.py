@@ -13,6 +13,7 @@ from app.auth.deps import current_user
 from app.chat.service import add_message, display_messages, get_owned, to_out
 from app.config import get_settings
 from app.db import get_session
+from app.errors import describe
 from app.events import bus
 from app.language import detect_language
 from app.memory.folders import MAX_FOLDERS
@@ -230,7 +231,8 @@ async def post_voice(
     try:
         transcript = await get_sarvam().stt(data, filename=filename, language_code="unknown")
     except SarvamError as e:
-        raise HTTPException(502, "Could not transcribe that voice note") from e
+        _, text, _ = describe(e, user.default_language)
+        raise HTTPException(502, text) from e
     text = (transcript.text or "").strip()
     if not text:
         raise HTTPException(400, "Could not hear anything in that recording")

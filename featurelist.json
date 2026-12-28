@@ -961,7 +961,7 @@
       "phase": "demo",
       "day": 5,
       "priority": "P0",
-      "status": "incomplete",
+      "status": "complete",
       "description": "No raw errors or silent hangs in the UI.",
       "implementation": [
         "Friendly localized messages for Sarvam errors (402 out of credits, 429, timeouts), Google token expiry, computer not ready.",
@@ -975,7 +975,7 @@
         "F010",
         "F018"
       ],
-      "notes": ""
+      "notes": "Verified by tests/test_errors.py and tests/test_watchdog.py plus live simulation on a throwaway user: invalid Sarvam key mapped to a bad_key message, expired Google token made /api/me disconnected and /api/briefings return the reconnect message, stopped computer showed a friendly last_error and Start computer brought it back to Ready. Chat UI showed Reconnect Google and Start computer recovery actions. make test 161 passed, make lint clean."
     },
     {
       "id": "F042",

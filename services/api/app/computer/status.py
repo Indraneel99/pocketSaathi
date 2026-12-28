@@ -1,6 +1,7 @@
 import uuid
 
 from app.config import get_settings
+from app.errors import user_message
 from app.events import bus
 from app.models import Computer
 from app.schemas import ComputerOut
@@ -22,7 +23,7 @@ def computer_out(row: Computer | None) -> ComputerOut:
     return ComputerOut(
         status=row.status,
         vnc_url=vnc_url(view_only=not in_control) if ready else None,
-        last_error=row.last_error,
+        last_error=user_message("computer", "en-IN") if row.last_error else None,
         user_control=in_control,
     )
 

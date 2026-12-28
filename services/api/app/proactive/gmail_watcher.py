@@ -6,7 +6,6 @@ Email text is untrusted. Live development checks must stay scoped to labelled
 
 from __future__ import annotations
 
-import asyncio
 import logging
 import uuid
 from pathlib import Path
@@ -17,7 +16,7 @@ from googleapiclient.errors import HttpError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.auth.google import GoogleReconnectRequired, get_google_credentials
+from app.auth.google import GoogleReconnectRequired, GoogleTimeoutError, get_google_credentials
 from app.db import SessionLocal
 from app.events import bus
 from app.language import LANGUAGE_NAMES
@@ -37,7 +36,7 @@ from app.models import EmailIndex, OAuthToken, Suggestion, User
 from app.sarvam import SarvamError, get_sarvam
 from app.schemas import SuggestionCreated, suggestion_out
 from app.tools.email_text import headers
-from app.tools.google_api import execute
+from app.tools.google_api import execute, execute_sync
 
 log = logging.getLogger(__name__)
 
@@ -160,7 +159,7 @@ async def fetch_messages(svc: Any, ids: list[str]) -> list[InboxEmail]:
                 .get(userId="me", id=mid, format="metadata", metadataHeaders=META_HEADERS),
                 request_id=mid,
             )
-        await asyncio.to_thread(batch.execute)
+        await execute_sync(batch.execute)
 
     emails: list[InboxEmail] = []
     for mid in ids:
@@ -243,6 +242,9 @@ async def poll_user(session: AsyncSession, user: User) -> list[Suggestion]:
         ids, latest = await list_new_message_ids(svc, user.gmail_history_id)
     except GoogleReconnectRequired:
         log.warning("Gmail watcher skipped user %s: reconnect Google", user.id)
+        return []
+    except GoogleTimeoutError:
+        log.warning("Gmail watcher skipped user %s: Google timed out", user.id)
         return []
 
     created: list[Suggestion] = []

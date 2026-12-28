@@ -182,7 +182,7 @@ export default function Onboarding() {
             computerStatus === "ready"
               ? t(language, "computerReady")
               : computerStatus === "error"
-                ? computer?.last_error || status?.computer.last_error || t(language, "computerCouldNotStart")
+                ? t(language, "computerCouldNotStart")
                 : computerStatus === "starting"
                   ? t(language, "startingChromium")
                   : null,
@@ -195,7 +195,7 @@ export default function Onboarding() {
         detail: progress?.detail ?? null,
       };
     });
-  }, [computer?.last_error, computerStatus, language, status]);
+  }, [computerStatus, language, status]);
 
   useEffect(() => {
     if (phase !== "setup" || !setupDone || finishing.current) return;

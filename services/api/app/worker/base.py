@@ -37,6 +37,10 @@ class TaskFailed(Exception):
     """Ends the task as failed; the message is shown to the dispatcher."""
 
 
+class TaskStopped(Exception):
+    """The row is no longer running (watchdog or another process already finished it)."""
+
+
 Handler = Callable[["TaskRun"], Awaitable[dict[str, Any]]]
 
 
@@ -119,6 +123,8 @@ class TaskRun:
         await self.session.refresh(self.task, ["status"])
         if self.task.status == "cancelled":
             raise TaskCancelled()
+        if self.task.status != "running":
+            raise TaskStopped()
 
     async def step(
         self,

@@ -4,8 +4,8 @@ Running log of work on pocketSaathi. Newest session at the top. Every agent sess
 
 ## Current status
 
-- **Phase:** Day 5 demo hardening. Complete: F001–F040, F044.
-- **Next steps:** Error handling and graceful failure (F041), then deployment (F042) and backup video (F043).
+- **Phase:** Day 5 demo hardening. Complete: F001–F041, F044.
+- **Next steps:** Deployment for judging (F042, P1), then backup video and submission (F043).
 - **Hackathon timeline:** 5 days. Day plan is in `docs/ARCHITECTURE.md` section 11 and in each feature's `day` field.
 - **Known risks:**
   - Sarvam 105B reliability on multi-step browser control. Mitigation: text-based page observation, step limits, stop-and-ask behaviour, Gmail/Calendar via APIs not the browser. Validate on Day 1 (`F005`).
@@ -13,6 +13,21 @@ Running log of work on pocketSaathi. Newest session at the top. Every agent sess
   - Bot detection / captchas on popular sites. Demo tasks should use sites that work, with take-over for logins.
 
 ## Session log
+
+### 2026-12-28: Error handling and graceful failure
+- **Agent:** Grok 4.7 (Grok Build)
+- **Features worked on:** F041 (complete)
+- **Done:**
+  - Failures map to localized messages and a recovery path (`retry`, `google`, `computer`) in `app/errors.py` (D038). Turn errors, voice STT, briefings, computer start and policy-gate Google expiry use those strings instead of raw API or Docker text.
+  - Sarvam SDK calls time out at 60s, Google calls at 30s, computer start at 90s. A scheduler watchdog fails `running` tasks idle longer than `TASK_STUCK_MINUTES` (default 8) and leaves waiting tasks alone.
+  - Web app has `error.tsx` / `global-error.tsx`, a Google reconnect banner, recovery buttons on error chat messages, and a friendly computer-not-ready state with Start computer.
+- **Verified by:** `make test` 161 passed, `make lint` clean. Live throwaway user: invalid Sarvam key produced the bad-key message; expired Google token showed the reconnect banner and briefing 401 text; stopped computer showed the friendly error and Start computer restored Ready. Throwaway user and computer were deleted afterwards.
+- **Next steps:**
+  - F042 deployment (P1), then F043 backup video and submission.
+- **Blockers / notes for next agent:**
+  - Keep live Gmail checks scoped to `pocketSaathi demo:` or `pocketSaathi test:` mail on this personal inbox.
+  - Do not restart the live API with a bad Sarvam key; simulate key failure with a throwaway client.
+  - Unset sandbox `PLAYWRIGHT_BROWSERS_PATH` before `make test`.
 
 ### 2026-12-28: Demo script and seed data
 - **Agent:** Grok 4.7 (Grok Build)

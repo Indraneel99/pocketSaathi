@@ -79,8 +79,8 @@ export function LiveView({ controls }: { controls: ComputerControls }) {
           <h2 className="font-semibold">{t("yourComputer")}</h2>
           <p className="truncate text-sm text-muted">
             {computer ? t(STATUS_KEYS[computer.status]) : t("checking")}
-            {(error ?? computer?.last_error) && (
-              <span className="ml-2 text-red-700">{error ?? computer?.last_error}</span>
+            {(error || computer?.status === "error" || computer?.last_error) && (
+              <span className="ml-2 text-red-700">{t("computerCouldNotStart")}</span>
             )}
           </p>
         </div>

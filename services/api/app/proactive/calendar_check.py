@@ -18,7 +18,7 @@ from googleapiclient.discovery import build
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.auth.google import GoogleReconnectRequired, get_google_credentials
+from app.auth.google import GoogleReconnectRequired, GoogleTimeoutError, get_google_credentials
 from app.chat.service import add_message
 from app.db import SessionLocal
 from app.events import bus
@@ -237,5 +237,7 @@ async def run_calendar_checks() -> None:
                 await check_user(session, user)
             except GoogleReconnectRequired:
                 log.warning("Calendar check skipped user %s: reconnect Google", user_id)
+            except GoogleTimeoutError:
+                log.warning("Calendar check skipped user %s: Google timed out", user_id)
             except Exception:
                 log.exception("Calendar check failed for user %s", user_id)

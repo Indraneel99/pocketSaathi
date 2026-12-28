@@ -26,6 +26,7 @@ from app.computer.provisioner import (
 )
 from app.computer.status import computer_out, publish_computer
 from app.db import SessionLocal, get_session
+from app.errors import user_message
 from app.models import Computer, User
 from app.schemas import ComputerOut
 from app.security import SESSION_COOKIE, read_session
@@ -51,7 +52,7 @@ async def start_computer(
     try:
         row = await ensure_computer(session, user.id)
     except ComputerError as e:
-        raise HTTPException(503, str(e)) from e
+        raise HTTPException(503, user_message("computer", user.default_language)) from e
     return publish_computer(row, user.id)
 
 

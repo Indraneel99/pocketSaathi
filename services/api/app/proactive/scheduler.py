@@ -11,6 +11,7 @@ from app.config import get_settings
 from app.proactive.briefing import run_due_briefings
 from app.proactive.calendar_check import run_calendar_checks
 from app.proactive.gmail_watcher import poll_all_users
+from app.worker.watchdog import fail_stuck_tasks
 
 log = logging.getLogger(__name__)
 
@@ -52,11 +53,20 @@ def start_scheduler() -> None:
         coalesce=True,
         next_run_time=datetime.now(),
     )
+    scheduler.add_job(
+        fail_stuck_tasks,
+        "interval",
+        minutes=1,
+        id="task_watchdog",
+        replace_existing=True,
+        max_instances=1,
+        coalesce=True,
+    )
     scheduler.start()
     _scheduler = scheduler
     log.info(
         "Scheduler started; Gmail watcher every %s min; briefing check every 15 min (hour %s); "
-        "calendar check every %s min",
+        "calendar check every %s min; task watchdog every 1 min",
         minutes,
         get_settings().briefing_hour,
         calendar_minutes,

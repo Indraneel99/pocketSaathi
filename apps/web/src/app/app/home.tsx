@@ -13,6 +13,7 @@ import { api, ApiError, LANGUAGES, type Chat, type Folder, type Me } from "@/lib
 import { LanguageProvider, useT } from "@/lib/language-context";
 import { isLanguage } from "@/lib/i18n";
 import { useComputer } from "@/lib/use-computer";
+import { useEvents } from "@/lib/use-events";
 
 export function AppHome({ welcome }: { welcome: boolean }) {
   const router = useRouter();
@@ -107,6 +108,12 @@ function AppShell({
 }) {
   const t = useT();
 
+  useEvents(true, (event) => {
+    if (event.type === "turn.status" && !event.data.running) {
+      void api<Me>("/api/me").then(onMe).catch(() => undefined);
+    }
+  });
+
   async function changeLanguage(next: string) {
     if (!isLanguage(next) || next === me.default_language) return;
     try {
@@ -158,7 +165,11 @@ function AppShell({
           <span className="font-medium text-accent">pocketSaathi</span>
         </div>
         <div className="flex items-center gap-3 text-sm">
-          {!me.google_connected && <span className="hidden text-red-700 sm:inline">{t("googleDisconnected")}</span>}
+          {!me.google_connected && (
+            <a href="/api/auth/google/start" className="text-red-700 underline">
+              {t("googleDisconnected")}
+            </a>
+          )}
           <button
             type="button"
             className="text-muted lg:hidden"

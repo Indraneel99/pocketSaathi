@@ -16,7 +16,8 @@ from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.activity import log_activity
-from app.auth.google import GoogleReconnectRequired
+from app.auth.google import GoogleReconnectRequired, GoogleTimeoutError
+from app.errors import user_message
 from app.events import bus
 from app.language import LANGUAGE_NAMES
 from app.models import Approval, Grant, User
@@ -58,13 +59,12 @@ async def _run(ctx: ToolContext, tool: Tool, args: dict[str, Any]) -> GateResult
     except ToolError as e:
         return GateResult("error", {"error": str(e)})
     except GoogleReconnectRequired:
-        return GateResult(
-            "error",
-            {"error": "The user's Google connection has expired. Ask them to sign in with Google again."},
-        )
-    except Exception as e:
+        return GateResult("error", {"error": user_message("google_reconnect", ctx.language)})
+    except GoogleTimeoutError:
+        return GateResult("error", {"error": user_message("timeout", ctx.language)})
+    except Exception:
         log.exception("Tool %s crashed", tool.name)
-        return GateResult("error", {"error": f"{tool.name} failed unexpectedly: {type(e).__name__}"})
+        return GateResult("error", {"error": user_message("internal", ctx.language)})
 
 
 async def _matching_grant(ctx: ToolContext, tool: Tool, domain: str | None) -> Grant | None:

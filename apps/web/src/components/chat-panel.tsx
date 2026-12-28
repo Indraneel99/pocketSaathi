@@ -292,6 +292,27 @@ export function ChatPanel({
             ) : (
               <>
                 <p className="whitespace-pre-wrap">{m.content}</p>
+                {typeof m.meta?.error === "string" && (
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {m.meta.recovery === "google" && (
+                      <a
+                        href="/api/auth/google/start"
+                        className="rounded-full border border-border px-3 py-1 text-xs"
+                      >
+                        {t("reconnectGoogle")}
+                      </a>
+                    )}
+                    {m.meta.recovery === "computer" && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenComputer?.()}
+                        className="rounded-full border border-border px-3 py-1 text-xs"
+                      >
+                        {t("startComputer")}
+                      </button>
+                    )}
+                  </div>
+                )}
                 {m.role === "card" && m.meta?.type === "folder_move" && typeof m.meta.suggested_folder_id === "string" && (
                   <button
                     type="button"

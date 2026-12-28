@@ -1,4 +1,3 @@
-import asyncio
 import base64
 from email.message import EmailMessage
 from email.utils import getaddresses, parseaddr
@@ -7,7 +6,7 @@ from typing import Any
 from app.agent.untrusted import wrap_untrusted
 from app.tools.base import Risk, Tool, ToolContext, ToolError, obj, register
 from app.tools.email_text import headers, readable_body
-from app.tools.google_api import execute, gmail
+from app.tools.google_api import execute, execute_sync, gmail
 
 MAX_SEARCH_RESULTS = 20
 MAX_THREAD_MESSAGES = 6
@@ -48,7 +47,7 @@ async def gmail_search(ctx: ToolContext, args: dict[str, Any]) -> dict[str, Any]
             svc.users().messages().get(userId="me", id=mid, format="metadata", metadataHeaders=META_HEADERS),
             request_id=mid,
         )
-    await asyncio.to_thread(batch.execute)
+    await execute_sync(batch.execute)
     items = [_summary_item(found[mid]) for mid in ids if mid in found]
     return {"count": len(items), "messages": items}
 

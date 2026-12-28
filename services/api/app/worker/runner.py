@@ -16,8 +16,9 @@ from app.chat.service import add_message
 from app.computer.status import publish_computer
 from app.config import get_settings
 from app.db import SessionLocal
+from app.errors import user_message
 from app.models import Chat, Computer, Task, TaskStep, User
-from app.worker.base import KINDS, TaskCancelled, TaskFailed, TaskPaused, TaskRun, publish_task
+from app.worker.base import KINDS, TaskCancelled, TaskFailed, TaskPaused, TaskRun, TaskStopped, publish_task
 
 log = logging.getLogger(__name__)
 
@@ -42,6 +43,12 @@ class Worker:
 
     def is_running(self, task_id: uuid.UUID) -> bool:
         return task_id in self._running
+
+    def abort(self, task_id: uuid.UUID) -> None:
+        """Cancel a running handler after the watchdog has already marked the row failed."""
+        running = self._running.get(task_id)
+        if running is not None:
+            running.cancel()
 
     async def start(self, recover: bool = True) -> None:
         """recover=False for a second process (e.g. a dev script) next to the API: recovering
@@ -133,6 +140,7 @@ class Worker:
                 assert task is not None
                 user = await s.get(User, task.user_id)
                 assert user is not None
+                language = user.default_language
                 steps = list(
                     (
                         await s.scalars(
@@ -148,16 +156,18 @@ class Worker:
                 except TaskCancelled:
                     await self._finish(run, "cancelled")
                     return
+                except TaskStopped:
+                    return
                 except TaskFailed as e:
                     await self._finish(run, "failed", error=str(e))
                     return
                 except asyncio.CancelledError:
                     raise
-                except Exception as e:
+                except Exception:
                     log.exception("Task %s crashed", task_id)
                     await s.rollback()
                     await s.refresh(task)
-                    await self._finish(run, "failed", error=f"Internal error: {type(e).__name__}")
+                    await self._finish(run, "failed", error=user_message("internal", language))
                     return
                 try:
                     await run.checkpoint()
@@ -173,6 +183,9 @@ class Worker:
         self, run: TaskRun, status: str, *, result: dict[str, Any] | None = None, error: str | None = None
     ) -> None:
         s, task = run.session, run.task
+        await s.refresh(task)
+        if task.status != "running":
+            return
         task.status = status
         task.result = result
         task.error = error

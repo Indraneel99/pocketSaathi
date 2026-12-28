@@ -234,7 +234,8 @@ async def test_crashing_handler_fails_task_and_reports(env):
     await w.start()
     tid = await _new(user, chat, "t_boom")
     t = await _wait_status(tid, ("failed",))
-    assert t.error == "Internal error: RuntimeError"
+    assert t.error == "Sorry, something went wrong on my side. Please try again in a moment."
+    assert "RuntimeError" not in (t.error or "")
     assert scheduled == [chat.id]
 
 

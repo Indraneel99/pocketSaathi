@@ -12,21 +12,14 @@ from collections.abc import Awaitable, Callable
 from app.agent.dispatcher import run_turn
 from app.chat.service import add_message
 from app.db import SessionLocal
+from app.errors import describe
 from app.events import bus
 from app.models import Chat, User
-from app.sarvam import OutOfCreditsError, SarvamError
 from app.schemas import TurnStatus
 
 log = logging.getLogger(__name__)
 
 TURN_TIMEOUT_SECONDS = 300
-
-ERROR_REPLY = {
-    "en-IN": "Sorry, something went wrong on my side. Please try again in a moment.",
-    "hi-IN": "माफ़ कीजिए, मेरी तरफ़ से कुछ गड़बड़ हो गई। कृपया थोड़ी देर में फिर कोशिश करें।",
-    "te-IN": "క్షమించండి, నా వైపు ఏదో పొరపాటు జరిగింది. కాసేపటి తర్వాత మళ్ళీ ప్రయత్నించండి.",
-    "ta-IN": "மன்னிக்கவும், என் பக்கம் ஏதோ பிழை ஏற்பட்டது. சிறிது நேரம் கழித்து மீண்டும் முயற்சிக்கவும்.",
-}
 
 
 class TurnRunner:
@@ -75,18 +68,14 @@ class TurnRunner:
                     return
                 user = await session.get(User, chat.user_id)
                 lang = user.default_language if user else "en-IN"
-                kind = (
-                    "out_of_credits"
-                    if isinstance(error, OutOfCreditsError)
-                    else ("model" if isinstance(error, SarvamError) else "internal")
-                )
+                kind, text, recovery = describe(error, lang)
                 await add_message(
                     session,
                     chat,
                     "assistant",
-                    ERROR_REPLY.get(lang, ERROR_REPLY["en-IN"]),
+                    text,
                     language=lang,
-                    meta={"error": kind},
+                    meta={"error": kind, "recovery": recovery},
                 )
         except Exception:
             log.exception("Could not report the turn error to the user")

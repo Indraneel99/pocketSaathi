@@ -32,10 +32,15 @@ SCOPES = [
 ]
 REQUIRED_SCOPES = {GMAIL_SCOPE, CALENDAR_SCOPE}
 TOKEN_URI = "https://oauth2.googleapis.com/token"
+GOOGLE_TIMEOUT_SECONDS = 30.0
 
 
 class GoogleReconnectRequired(Exception):
     """The stored refresh token is missing, revoked or expired; the user must sign in again."""
+
+
+class GoogleTimeoutError(Exception):
+    """A Google token or API call did not finish in time."""
 
 
 def _client_config() -> dict[str, Any]:
@@ -86,7 +91,10 @@ async def exchange_code(code: str, state: str, code_verifier: str) -> tuple[Cred
         )
         return creds, claims
 
-    return await asyncio.to_thread(_do)
+    try:
+        return await asyncio.wait_for(asyncio.to_thread(_do), GOOGLE_TIMEOUT_SECONDS)
+    except TimeoutError as e:
+        raise GoogleTimeoutError() from e
 
 
 async def revoke_google_token(session: AsyncSession, user: User) -> None:
@@ -128,7 +136,9 @@ async def get_google_credentials(session: AsyncSession, user: User) -> Credentia
         scopes=token.scopes.split(),
     )
     try:
-        await asyncio.to_thread(creds.refresh, Request())
+        await asyncio.wait_for(asyncio.to_thread(creds.refresh, Request()), GOOGLE_TIMEOUT_SECONDS)
+    except TimeoutError as e:
+        raise GoogleTimeoutError() from e
     except RefreshError as e:
         token.status = "expired"
         await session.commit()

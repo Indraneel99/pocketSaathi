@@ -29,6 +29,7 @@ from app.computer.browser import (
 )
 from app.computer.provisioner import ComputerError, touch, user_in_control
 from app.config import get_settings
+from app.errors import user_message
 from app.language import LANGUAGE_NAMES
 from app.memory.retrieve import retrieve
 from app.models import Approval, Chat, TaskStep
@@ -461,7 +462,7 @@ async def run_browser_task(run: TaskRun) -> dict[str, Any]:
                 await browser.close_other_tabs()
             return await _loop(run, browser, language)
     except ComputerError as e:
-        raise TaskFailed(f"The computer could not start: {e}") from e
+        raise TaskFailed(user_message("computer", language)) from e
 
 
 async def _loop(run: TaskRun, browser: Browser, language: str) -> dict[str, Any]:

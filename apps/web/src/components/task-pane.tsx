@@ -169,6 +169,9 @@ export function TaskPane({ chatId }: { chatId: string | null }) {
         </ul>
         {selected && (
           <>
+            {selected.status === "failed" && selected.error && (
+              <p className="mb-3 text-xs text-red-700">{selected.error}</p>
+            )}
             {selected.steps.length === 0 && <p className="mb-3 text-xs text-muted">{t("noSteps")}</p>}
             <ol className="flex flex-col gap-2">
               {selected.steps.map((step) => (

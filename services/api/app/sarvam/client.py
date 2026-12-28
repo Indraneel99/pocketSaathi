@@ -32,6 +32,7 @@ EMBED_PREFIX: dict[EmbedKind, str] = {
 
 # Sentinel meaning "leave the parameter out of the request".
 _OMIT: Any = ...
+SARVAM_CALL_TIMEOUT = 60.0
 
 
 class SarvamError(Exception):
@@ -131,11 +132,13 @@ async def _with_retries[T](fn: Callable[[], Awaitable[T]], attempts: int = 4) ->
     delay = 1.0
     for attempt in range(1, attempts + 1):
         try:
-            return await fn()
+            return await asyncio.wait_for(fn(), SARVAM_CALL_TIMEOUT)
         except ApiError as e:
             err = _map_error(e.status_code, e.body)
         except httpx.HTTPStatusError as e:
             err = _map_error(e.response.status_code, e.response.text)
+        except TimeoutError:
+            err = SarvamError("Sarvam request timed out", 504)
         except (httpx.TimeoutException, httpx.TransportError) as e:
             err = SarvamError(f"Network error talking to Sarvam: {e}", None)
             err.status_code = 503

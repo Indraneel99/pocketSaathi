@@ -156,6 +156,9 @@ const en = {
   deleteFailed: "Could not delete your data",
   restartFailed: "Could not restart the computer",
   googleConnected: "Google is connected",
+  errorTitle: "Something went wrong",
+  errorBody: "The page could not load. Try again, or go back home.",
+  errorHome: "Go home",
 } as const;
 
 export type I18nKey = keyof typeof en;
@@ -316,6 +319,9 @@ const hi: Record<I18nKey, string> = {
   deleteFailed: "डेटा मिट नहीं सका",
   restartFailed: "कंप्यूटर फिर शुरू नहीं हो सका",
   googleConnected: "Google जुड़ा हुआ है",
+  errorTitle: "कुछ गड़बड़ हो गई",
+  errorBody: "पेज लोड नहीं हो सका। फिर कोशिश करें, या होम पर जाएँ।",
+  errorHome: "होम पर जाएँ",
 };
 
 const te: Record<I18nKey, string> = {
@@ -474,6 +480,9 @@ const te: Record<I18nKey, string> = {
   deleteFailed: "డేటాను తొలగించలేకపోయాం",
   restartFailed: "కంప్యూటర్‌ని మళ్లీ ప్రారంభించలేకపోయాం",
   googleConnected: "Google కనెక్ట్ అయి ఉంది",
+  errorTitle: "ఏదో తప్పు జరిగింది",
+  errorBody: "పేజీ లోడ్ కాలేదు. మళ్లీ ప్రయత్నించండి, లేదా హోమ్‌కి వెళ్లండి.",
+  errorHome: "హోమ్‌కి వెళ్లు",
 };
 
 const ta: Record<I18nKey, string> = {
@@ -632,6 +641,9 @@ const ta: Record<I18nKey, string> = {
   deleteFailed: "தரவை நீக்க முடியவில்லை",
   restartFailed: "கணினியை மீண்டும் தொடங்க முடியவில்லை",
   googleConnected: "Google இணைக்கப்பட்டுள்ளது",
+  errorTitle: "ஏதோ தவறு ஏற்பட்டது",
+  errorBody: "பக்கம் ஏற்றப்படவில்லை. மீண்டும் முயற்சிக்கவும், அல்லது முகப்புக்குச் செல்லவும்.",
+  errorHome: "முகப்புக்குச் செல்",
 };
 
 const DICTS: Record<LanguageCode, Record<I18nKey, string>> = {
