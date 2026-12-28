@@ -4,8 +4,8 @@ Running log of work on pocketSaathi. Newest session at the top. Every agent sess
 
 ## Current status
 
-- **Phase:** Day 3 computer use done. Complete: F001–F021, F027, F044.
-- **Next steps:** memory layer (F022–F024, then F025), then the main app UI with cards and the task panel (F036–F038). F026 needs F036.
+- **Phase:** Day 4 memory, voice, proactive, landing. Complete: F001–F025, F027–F029, F031–F032, F034, F044.
+- **Next steps:** Onboarding progress UI (F035), then the main three-pane UI (F036–F038). F026 needs F036. Suggestion cards UI is F037. F030 and F033 remain.
 - **Hackathon timeline:** 5 days. Day plan is in `docs/ARCHITECTURE.md` section 11 and in each feature's `day` field.
 - **Known risks:**
   - Sarvam 105B reliability on multi-step browser control. Mitigation: text-based page observation, step limits, stop-and-ask behaviour, Gmail/Calendar via APIs not the browser. Validate on Day 1 (`F005`).
@@ -13,6 +13,122 @@ Running log of work on pocketSaathi. Newest session at the top. Every agent sess
   - Bot detection / captchas on popular sites. Demo tasks should use sites that work, with take-over for logins.
 
 ## Session log
+
+### 2026-12-28: Briefing and landing
+- **Agent:** Grok 4.7 (Grok Build)
+- **Features worked on:** F032 (complete), F034 (complete)
+- **Done:**
+  - Morning briefing gathers today's events, unread mail, and pending work, writes a localized briefing, posts it in Briefings with TTS, and exposes Brief me now (D032).
+  - Landing page redirects signed-in users to onboarding or the app.
+- **Verified by:** `make test` (139 passed), `make lint` clean; live `scripts/briefing_check.py` English briefing with audio mentioning labelled test mail; landing page in the browser; signed-in `/` redirects to `/app`.
+- **Next steps:**
+  - F035 onboarding progress screen, then F036 three-pane UI.
+- **Blockers / notes for next agent:**
+  - Live briefing checks should keep inbox context scoped to `pocketSaathi test:` mail.
+  - Automation browser is logged out, so Brief me now was not click-tested in a signed-in session.
+  - Day 4 work is ready to commit.
+
+### 2026-12-28: Gmail watcher and suggestions
+- **Agent:** Grok 4.7 (Grok Build)
+- **Features worked on:** F031 (complete)
+- **Done:**
+  - APScheduler Gmail watcher (`app/proactive/`) polls `history.list` from `users.gmail_history_id`.
+  - New mail is triaged, indexed, and high-importance items become suggestions with a localized summary.
+  - `GET /api/suggestions`, `POST /api/suggestions/{id}` accept/dismiss; accept starts a dispatcher turn in the folder (D031).
+- **Verified by:** `make test` (136 passed), `make lint` clean; live `scripts/watcher_check.py` saw a labelled interview invite on `history.list` and classified it Jobs/high.
+- **Next steps:**
+  - F032 morning briefing (needs TTS from F029).
+  - Then F034–F036 UI. Suggestion cards render in F037.
+- **Blockers / notes for next agent:**
+  - Live watcher checks must stay scoped to labelled `pocketSaathi test:` mail.
+  - The signed-in user's `gmail_history_id` was missing; the live check used the current mailbox cursor and the cursor was then stored without indexing the inbox.
+  - Day 4 work is still uncommitted.
+
+### 2026-12-28: Voice replies out
+- **Agent:** Grok 4.7 (Grok Build)
+- **Features worked on:** F029 (complete)
+- **Done:**
+  - Assistant replies are spoken with `bulbul:v4-flash` when `voice_replies` is on or the latest user message was a voice note (D030).
+  - Long replies are chunked under the 2,500-character REST limit; WAV parts are concatenated and stored under `MEDIA_DIR/tts`.
+  - `message.audio_ready` updates the chat; Speak replies toggle, play controls, and auto-play when the preference is on.
+- **Verified by:** `make test` (131 passed), `make lint` clean; live `scripts/tts_check.py` 4/4 languages plus a chunked join and a chat reply with WAV audio in 2.2 s.
+- **Next steps:**
+  - F031 Gmail watcher. Live checks must stay scoped to labelled `pocketSaathi test:` mail.
+  - Then F034–F036 UI.
+- **Blockers / notes for next agent:**
+  - Automation browser was logged out, so Speak replies / auto-play were not click-tested in a signed-in session.
+  - Day 4 work (F022–F025, F028, F029) is still uncommitted.
+  - Unset sandbox `PLAYWRIGHT_BROWSERS_PATH` before `make test`; Chromium lives in `~/Library/Caches/ms-playwright`.
+
+### 2026-12-28: Voice notes in
+- **Agent:** Grok 4.7 (Grok Build)
+- **Features worked on:** F028 (complete)
+- **Done:**
+  - `POST /api/chats/{id}/voice` + owner-only audio GET; STT `saaras:v4` with `language_code=unknown`.
+  - `/app` now has a simple chat panel with Speak, 30 s auto-stop, transcript bubbles and play.
+- **Verified by:** `make test` (123 passed), `make lint` clean; live `scripts/voice_check.py` 4/4 languages transcribed and answered in the same language.
+- **Next steps:**
+  - F029 TTS replies, then F034–F036 UI.
+- **Blockers / notes for next agent:**
+  - Automation browser was logged out, so the Speak button was not click-tested in a signed-in session.
+  - Day 4 work (F022–F025, F028) is still uncommitted.
+
+### 2026-12-28: Onboarding indexer
+- **Agent:** Grok 4.7 (Grok Build)
+- **Features worked on:** F025 (complete)
+- **Done:**
+  - `app/memory/indexer.py`: after sign-in, fetch recent Gmail metadata + snippets and 30 days of calendar, batch-triage emails into `email_index`, extract profile facts, store `gmail_history_id`, emit `onboarding.progress`, post a greeting in Briefings.
+  - `GET /api/onboarding` and `POST /api/onboarding/start`. Decision D029.
+  - Live checks stay scoped to labelled `pocketSaathi test:` mail.
+- **Verified by:** `make test` (121 passed), `make lint` clean; live `scripts/onboarding_check.py` filed 4/4 test emails (Jobs/Travel/Finance/Work), greeting mentioned the interview and invoice, 4.1 s.
+- **Next steps:**
+  - F028 voice notes in (STT). Then F034–F036 UI.
+- **Blockers / notes for next agent:**
+  - Do not run the indexer unscoped against the user's personal inbox during development checks.
+  - F022–F025 are implemented but still uncommitted, together with earlier Day 4 memory work.
+  - Tests need `pocketsaathi_test`. Playwright Chromium is in `~/Library/Caches/ms-playwright`.
+
+### 2026-12-28: Memory retrieval
+- **Agent:** Grok 4.7 (Grok Build)
+- **Features worked on:** F022 (complete), F023 (complete), F024 (complete)
+- **Done:**
+  - F022 folder router, F023 extraction/dedupe (see previous entries from this session).
+  - F024: `retrieve()` fills the dispatcher `{memories}` slot and a browser-agent MEMORIES block; `memory_search` tool; superseded memories excluded.
+- **Verified by:** `make test` (119 passed), `make lint` clean; live retrieve_check; live dispatcher used the Travel preference; live Jobs browser task filled httpbin form fields from Profile memory (name + address) without submitting.
+- **Next steps:**
+  - F025 onboarding indexer. Seed labelled test emails first; do not index the user's personal inbox unscoped.
+  - Then F028 voice notes and F036 main UI.
+- **Blockers / notes for next agent:**
+  - Tests need `pocketsaathi_test`. Playwright Chromium is in `~/Library/Caches/ms-playwright`; unset any sandbox `PLAYWRIGHT_BROWSERS_PATH` before `make test`.
+  - Browser tasks now cache retrieved memories on `task.context.memories` for the rest of the run.
+
+### 2026-12-28: Memory extraction and folder router
+- **Agent:** Grok 4.7 (Grok Build)
+- **Features worked on:** F022 (complete), F023 (complete)
+- **Done:**
+  - F022: `app/memory/router.py` files a new chat on its first message and titles it; topic-shift every 4 user messages suggests a move without applying it; PATCH emits `chat.filed`. Routing runs at the start of the dispatcher turn (D028).
+  - F023: extractor after each turn, `memory_save` tool, secret scrubber, similarity-prefix dedupe (skip or supersede at 0.9). Dispatcher prompt tells the model to save lasting facts and never secrets.
+- **Verified by:** `make test` (116 passed), `make lint` clean; live `scripts/route_samples.py` 10/10; live `scripts/memory_check.py` plus a live extract of "Remember my PIN code is 500081" (one Profile memory, no duplicate on repeat).
+- **Next steps:**
+  - F024 retrieval into the dispatcher and browser-agent `{memories}` slots, plus `memory_search`.
+- **Blockers / notes for next agent:**
+  - Same as earlier: tests need `pocketsaathi_test`; Playwright Chromium must be on `PLAYWRIGHT_BROWSERS_PATH` (this machine uses `~/Library/Caches/ms-playwright`).
+  - Card numbers are stored only as `[card withheld]`; OTPs are dropped entirely.
+
+### 2026-12-28: Folder router
+- **Agent:** Grok 4.7 (Grok Build)
+- **Features worked on:** F022 (complete)
+- **Done:**
+  - `app/memory/router.py`: first-message folder + English title via `sarvam-105b` json_schema (reasoning off); cap of 12 folders; Personal fallback if the model call fails.
+  - Topic-shift check every 4 user messages posts a localized `folder_move` card and does not auto-move.
+  - Routing runs at the start of the dispatcher turn (D028). PATCH move emits `chat.filed`.
+  - Tests stub the router so other suites never call live Sarvam.
+- **Verified by:** `make test` (111 passed), `make lint` clean; live `scripts/route_samples.py` 10/10 across en/hi/te/ta.
+- **Next steps:**
+  - F023 memory extraction and dedupe, then F024 retrieval.
+- **Blockers / notes for next agent:**
+  - Same as the previous session: tests need `pocketsaathi_test`; demo browser tasks should stay on simple sites.
+  - Topic-shift cards are stored for F026/F036 to render; there is no chat UI yet.
 
 <!--
 Template (copy for each session):

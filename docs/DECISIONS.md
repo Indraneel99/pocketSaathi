@@ -140,3 +140,28 @@ Format: **Context** (why it came up), **Decision**, **Consequences**.
 - **Context:** Tests commit real rows. With `make api` running, its worker claimed the tests' queued `browser` tasks and started real computer containers for throwaway test users (two leaked containers and volumes, flaky "task stuck" failures).
 - **Decision:** `tests/conftest.py` points `DATABASE_URL` at `<dev db>_test` (or `TEST_DATABASE_URL`) before the app creates its engine and runs `alembic upgrade head` on it once per session. `make test-db` creates it with the vector extension; `make test` depends on it.
 - **Consequences:** Tests and the dev server can run at the same time. A new migration is applied to the test database automatically on the next test run.
+
+## D028: Folder routing runs at the start of the dispatcher turn
+- **Context:** F009 requires POST /messages to return immediately. F022 needs the first message of a new chat classified into a folder before later memory retrieval (F024) uses that folder.
+- **Decision:** `prepare_chat` runs at the start of `run_turn`, before the dispatcher loop. The first user message of a `kind=user` chat is classified with `sarvam-105b` (reasoning off). If the user already put the chat in a folder, that folder is kept and only a missing title is filled. Every 4th user message, a cheap topic-shift call may post a `folder_move` card; the chat is not moved unless the user PATCHes it. Briefings chats are never routed. A router failure files the chat in Personal rather than leaving it unfiled.
+- **Consequences:** The HTTP POST stays fast. The first reply may wait ~1 s for routing. The sidebar (F026) learns about the filing from `chat.filed`.
+
+## D029: Onboarding indexer starts after sign-in; greeting goes in Briefings
+- **Context:** F025 must seed memory from Gmail and Calendar on first login without blocking the OAuth callback. The user's real inbox is also the development account, so live checks must not ingest unscoped personal mail.
+- **Decision:** After a successful Google callback the API starts `run_onboarding` in the background (same pattern as computer provisioning). It reads the last ~200 messages as metadata + snippets (not full bodies), classifies them in batches of 10 with `sarvam-105b` json_schema, stores `users.gmail_history_id`, extracts facts, and posts the greeting as an assistant message in the Briefings chat. A second run is skipped once `gmail_history_id` is set, unless `force=True`. `POST /api/onboarding/start` retries. Live verification uses Gmail query `subject:"pocketSaathi test:"`.
+- **Consequences:** Sign-in stays fast. The greeting language is `users.default_language` at the moment indexing finishes (the onboarding language picker is F035). F031 can poll from the stored historyId.
+
+## D030: Assistant replies are spoken after the text is stored
+- **Context:** F029 needs TTS for replies without delaying or dropping the text if Bulbul fails. REST TTS is capped at 2,500 characters.
+- **Decision:** After a displayable assistant message is stored, `maybe_speak_reply` runs when `users.voice_replies` is on or the latest user message was a voice note. Text is markdown-stripped, split under 2,400 characters, synthesised with `bulbul:v4-flash` and the `LANGUAGE_VOICES` speaker, WAV chunks concatenated, saved under `MEDIA_DIR/tts`, and `message.audio_ready` is emitted. A TTS error is logged and the text reply stays.
+- **Consequences:** The chat shows the text first; audio appears a moment later. Cards are not spoken. Tests stub TTS unless they are specifically testing F029.
+
+## D031: Gmail watcher resets an expired history cursor instead of re-reading the inbox
+- **Context:** F031 polls `history.list` from `users.gmail_history_id`. Gmail expires history after about a week, and a full inbox re-read would mix personal mail into development checks.
+- **Decision:** The watcher only runs for users with a stored historyId and an active Google token. `history.list` `messageAdded` ids that are already in `email_index` are skipped. High-importance mail becomes a `suggestions` row with a localized summary; accepting it starts a dispatcher turn in that folder. If Gmail returns 404 for the historyId, the cursor is moved to the current mailbox historyId and no backfill is done.
+- **Consequences:** A long downtime can miss mail that arrived while history was expired. Live checks insert labelled `pocketSaathi test:` mail and assert only on that suggestion.
+
+## D032: Briefings are generated in code, then spoken
+- **Context:** F032 needs a morning briefing with today's events, important unread mail, and pending work, in the user's language, with TTS. A full dispatcher turn could try tools or take actions.
+- **Decision:** `generate_briefing` fetches calendar, unread Gmail metadata, and pending tasks/approvals/suggestions, wraps external text as untrusted, and asks `sarvam-105b` (reasoning off) for a short briefing. The assistant message is posted in the Briefings chat with `meta.type=briefing`. Briefing messages are always spoken, even if `voice_replies` is off. `POST /api/briefings` is "Brief me now". The scheduler checks every 15 minutes and posts at most one scheduled briefing per user per local day at `BRIEFING_HOUR`.
+- **Consequences:** The scheduled job never sends mail or changes the calendar. Live checks scope unread mail to `subject:"pocketSaathi test:"`.

@@ -12,6 +12,7 @@ from app.computer.provisioner import ensure_computer_background
 from app.config import SUPPORTED_LANGUAGES, get_settings
 from app.db import get_session
 from app.memory.folders import seed_default_folders
+from app.memory.indexer import start_onboarding_background
 from app.models import OAuthToken, User
 from app.security import (
     OAUTH_STATE_COOKIE,
@@ -109,6 +110,7 @@ async def google_callback(
     await session.commit()
 
     ensure_computer_background(user.id)
+    start_onboarding_background(user.id)
 
     resp = RedirectResponse(_web("/app" if user.onboarded else "/onboarding"), status_code=302)
     resp.delete_cookie(OAUTH_STATE_COOKIE)

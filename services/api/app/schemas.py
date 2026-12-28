@@ -6,7 +6,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict
 
-from app.models import Approval, Chat, Folder, Message
+from app.models import Approval, Chat, Folder, Message, Suggestion
 
 
 class _Out(BaseModel):
@@ -88,6 +88,19 @@ class TaskDetailOut(TaskOut):
 MessageRole = Literal["user", "assistant", "card"]
 
 
+class SuggestionOut(_Out):
+    id: uuid.UUID
+    folder_id: uuid.UUID | None
+    summary_localized: str
+    action: dict[str, Any] | None
+    status: str
+    created_at: datetime
+
+
+def suggestion_out(suggestion: Suggestion) -> SuggestionOut:
+    return SuggestionOut.model_validate(suggestion)
+
+
 class MessageOut(_Out):
     id: uuid.UUID
     chat_id: uuid.UUID
@@ -95,6 +108,7 @@ class MessageOut(_Out):
     content: str | None
     language: str | None
     meta: dict[str, Any] | None
+    audio_url: str | None = None
     created_at: datetime
     approval: ApprovalOut | None = None
 
@@ -111,6 +125,8 @@ def chat_out(chat: Chat) -> ChatOut:
 
 def message_out(message: Message, approval: Approval | None = None) -> MessageOut:
     out = MessageOut.model_validate(message)
+    if message.audio_path:
+        out.audio_url = f"/api/messages/{message.id}/audio"
     if approval is not None:
         out.approval = ApprovalOut.model_validate(approval)
     return out
@@ -139,6 +155,12 @@ class MessageCreated(BaseModel):
     message: MessageOut
 
 
+class MessageAudioReady(BaseModel):
+    message_id: uuid.UUID
+    chat_id: uuid.UUID
+    audio_url: str
+
+
 class TurnStatus(BaseModel):
     chat_id: uuid.UUID
     running: bool
@@ -146,6 +168,28 @@ class TurnStatus(BaseModel):
 
 class ChatUpdated(BaseModel):
     chat: ChatOut
+
+
+class ChatFiled(BaseModel):
+    chat: ChatOut
+
+
+class MemoryUpdated(BaseModel):
+    id: str
+    folder_id: str | None
+    content: str
+    action: str
+
+
+class SuggestionCreated(BaseModel):
+    suggestion: SuggestionOut
+
+
+class OnboardingProgress(BaseModel):
+    step: Literal["inbox", "calendar", "memory", "greeting", "done"]
+    status: Literal["started", "done", "error"]
+    detail: str | None = None
+    emails_indexed: int | None = None
 
 
 class ApprovalEvent(BaseModel):

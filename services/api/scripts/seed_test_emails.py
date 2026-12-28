@@ -32,6 +32,18 @@ EMAILS = [
         "Half an hour should be enough. Let me know if that works.\n\nThanks,\nPriya",
     ),
     (
+        "Razorpay Recruiting <jobs.test@example.com>",
+        f"{PREFIX} interview invite",
+        "Hi,\n\nWe would like to invite you to an interview for the backend engineer role "
+        "on 30 December at 11:00 IST. Please reply to confirm.\n\nThanks,\nRazorpay Talent",
+    ),
+    (
+        "IRCTC <travel.test@example.com>",
+        f"{PREFIX} train booking Chennai to Bengaluru",
+        "Your train 12658 is confirmed for Friday. From: Chennai Central. To: Bengaluru. "
+        "Class: AC 3-tier. Coach B2, seat 34.\n\nIRCTC",
+    ),
+    (
         "Accounts Team <billing.test@example.com>",
         f"{PREFIX} invoice overdue",
         "Your invoice #4471 for Rs 2,350 is overdue.\n\n"

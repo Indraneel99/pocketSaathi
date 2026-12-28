@@ -16,6 +16,10 @@ from app.computer.routes import router as computer_router
 from app.config import get_settings
 from app.db import engine
 from app.demo.routes import router as demo_router
+from app.memory.routes import router as onboarding_router
+from app.proactive.briefing_routes import router as briefings_router
+from app.proactive.routes import router as suggestions_router
+from app.proactive.scheduler import start_scheduler, stop_scheduler
 from app.realtime import router as realtime_router
 from app.worker.routes import router as tasks_router
 from app.worker.runner import worker
@@ -28,9 +32,11 @@ logging.getLogger("httpx").setLevel(logging.WARNING)
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     reaper = asyncio.create_task(idle_reaper_loop())
     await worker.start()
+    start_scheduler()
     try:
         yield
     finally:
+        stop_scheduler()
         reaper.cancel()
         await worker.stop()
         await engine.dispose()
@@ -47,10 +53,13 @@ app.add_middleware(
 app.include_router(auth_router)
 app.include_router(computer_router)
 app.include_router(demo_router)
+app.include_router(onboarding_router)
 app.include_router(chat_router)
 app.include_router(approvals_router)
 app.include_router(realtime_router)
 app.include_router(tasks_router)
+app.include_router(suggestions_router)
+app.include_router(briefings_router)
 
 
 @app.get("/api/health")

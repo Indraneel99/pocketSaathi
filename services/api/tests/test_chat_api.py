@@ -88,8 +88,20 @@ async def test_chat_crud_and_ownership(client):
     travel = next(f for f in folders if f["name"] == "Travel")
     chat = (await c.post("/api/chats", json={"folder_id": jobs["id"], "title": "Resume"})).json()
 
-    moved = (await c.patch(f"/api/chats/{chat['id']}", json={"folder_id": travel["id"]})).json()
-    assert moved["folder_id"] == travel["id"]
+    queue = bus.subscribe(user.id)
+    try:
+        moved = (await c.patch(f"/api/chats/{chat['id']}", json={"folder_id": travel["id"]})).json()
+        assert moved["folder_id"] == travel["id"]
+        types = []
+        while "chat.filed" not in types:
+            event = await asyncio.wait_for(queue.get(), 2)
+            types.append(event.type)
+            if event.type == "chat.filed":
+                assert event.data["chat"]["folder_id"] == travel["id"]
+    finally:
+        bus.unsubscribe(user.id, queue)
+    persisted = (await c.get(f"/api/chats/{chat['id']}")).json()
+    assert persisted["folder_id"] == travel["id"]
     assert [x["id"] for x in (await c.get(f"/api/folders/{travel['id']}/chats")).json()] == [chat["id"]]
 
     assert (await c.get(f"/api/chats/{uuid.uuid4()}")).status_code == 404

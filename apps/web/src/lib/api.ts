@@ -63,8 +63,18 @@ export type Message = {
   content: string | null;
   language: LanguageCode | null;
   meta: Record<string, unknown> | null;
+  audio_url: string | null;
   created_at: string;
   approval: Approval | null;
+};
+
+export type Suggestion = {
+  id: string;
+  folder_id: string | null;
+  summary_localized: string;
+  action: Record<string, unknown> | null;
+  status: string;
+  created_at: string;
 };
 
 export type TaskStatus =
@@ -107,6 +117,7 @@ export const ACTIVE_TASK_STATUSES: TaskStatus[] = ["queued", "running", "waiting
 export type ServerEvent =
   | { type: "hello"; data: Record<string, never> }
   | { type: "message.created"; data: { message: Message } }
+  | { type: "message.audio_ready"; data: { message_id: string; chat_id: string; audio_url: string } }
   | { type: "turn.status"; data: { chat_id: string; running: boolean } }
   | { type: "chat.updated" | "chat.filed"; data: { chat: Chat } }
   | { type: "approval.requested" | "approval.resolved"; data: { approval: Approval } }
@@ -114,7 +125,17 @@ export type ServerEvent =
   | { type: "task.step"; data: { step: TaskStep } }
   | { type: "computer.status"; data: ComputerStatus }
   | {
-      type: "onboarding.progress" | "message.audio_ready" | "suggestion.created" | "memory.updated";
+      type: "onboarding.progress";
+      data: {
+        step: "inbox" | "calendar" | "memory" | "greeting" | "done";
+        status: "started" | "done" | "error";
+        detail: string | null;
+        emails_indexed: number | null;
+      };
+    }
+  | { type: "suggestion.created"; data: { suggestion: Suggestion } }
+  | {
+      type: "memory.updated";
       data: Record<string, unknown>;
     };
 

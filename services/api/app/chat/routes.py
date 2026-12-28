@@ -1,6 +1,9 @@
+import asyncio
 import uuid
+from pathlib import Path
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -8,12 +11,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.agent.turns import turns
 from app.auth.deps import current_user
 from app.chat.service import add_message, display_messages, get_owned, to_out
+from app.config import get_settings
 from app.db import get_session
 from app.events import bus
 from app.language import detect_language
 from app.memory.folders import MAX_FOLDERS
-from app.models import Chat, Folder, User
-from app.schemas import ChatOut, ChatUpdated, FolderOut, MessageOut, chat_out, folder_out
+from app.models import Chat, Folder, Message, User
+from app.sarvam import SarvamError, get_sarvam, normalize_language
+from app.schemas import ChatFiled, ChatOut, ChatUpdated, FolderOut, MessageOut, chat_out, folder_out
 
 router = APIRouter(prefix="/api", tags=["chat"])
 
@@ -143,8 +148,10 @@ async def update_chat(
     session: AsyncSession = Depends(get_session),
 ) -> ChatOut:
     chat = await get_owned(session, Chat, chat_id, user.id)
+    moved = False
     if body.folder_id is not None:
         await get_owned(session, Folder, body.folder_id, user.id)
+        moved = chat.folder_id != body.folder_id
         chat.folder_id = body.folder_id
     if body.title is not None:
         chat.title = body.title
@@ -152,6 +159,8 @@ async def update_chat(
     await session.refresh(chat)
     out = chat_out(chat)
     bus.publish(user.id, "chat.updated", ChatUpdated(chat=out))
+    if moved:
+        bus.publish(user.id, "chat.filed", ChatFiled(chat=out))
     return out
 
 
@@ -179,3 +188,109 @@ async def post_message(
     msg = await add_message(session, chat, "user", text, language=language)
     turns.schedule(chat.id, user.id)
     return await to_out(session, msg)
+
+
+MAX_VOICE_BYTES = 5 * 1024 * 1024
+VOICE_TYPES = {
+    "audio/webm": ".webm",
+    "audio/ogg": ".ogg",
+    "audio/wav": ".wav",
+    "audio/wave": ".wav",
+    "audio/x-wav": ".wav",
+    "audio/mpeg": ".mp3",
+    "audio/mp4": ".mp4",
+    "audio/aac": ".aac",
+}
+
+
+def _voice_suffix(upload: UploadFile) -> str:
+    name = (upload.filename or "").lower()
+    for ext in (".webm", ".ogg", ".wav", ".mp3", ".mp4", ".m4a", ".aac"):
+        if name.endswith(ext):
+            return ".mp4" if ext == ".m4a" else ext
+    return VOICE_TYPES.get((upload.content_type or "").split(";")[0].strip().lower(), ".webm")
+
+
+@router.post("/chats/{chat_id}/voice", response_model=MessageOut, status_code=201)
+async def post_voice(
+    chat_id: uuid.UUID,
+    audio: UploadFile = File(...),
+    user: User = Depends(current_user),
+    session: AsyncSession = Depends(get_session),
+) -> MessageOut:
+    chat = await get_owned(session, Chat, chat_id, user.id)
+    data = await audio.read()
+    if not data:
+        raise HTTPException(400, "Voice note is empty")
+    if len(data) > MAX_VOICE_BYTES:
+        raise HTTPException(400, "Voice note is too large")
+
+    suffix = _voice_suffix(audio)
+    filename = audio.filename or f"voice{suffix}"
+    try:
+        transcript = await get_sarvam().stt(data, filename=filename, language_code="unknown")
+    except SarvamError as e:
+        raise HTTPException(502, "Could not transcribe that voice note") from e
+    text = (transcript.text or "").strip()
+    if not text:
+        raise HTTPException(400, "Could not hear anything in that recording")
+    language = normalize_language(transcript.language_code, user.default_language)
+
+    message_id = uuid.uuid4()
+    folder = get_settings().media_path / "voice" / str(user.id)
+    path = folder / f"{message_id}{suffix}"
+
+    def _store() -> None:
+        folder.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+
+    await asyncio.to_thread(_store)
+    msg = await add_message(
+        session,
+        chat,
+        "user",
+        text,
+        language=language,
+        meta={"source": "voice"},
+        audio_path=str(path),
+        message_id=message_id,
+    )
+    turns.schedule(chat.id, user.id)
+    return await to_out(session, msg)
+
+
+@router.get("/messages/{message_id}/audio")
+async def message_audio(
+    message_id: uuid.UUID,
+    user: User = Depends(current_user),
+    session: AsyncSession = Depends(get_session),
+) -> FileResponse:
+    msg = await session.get(Message, message_id)
+    if msg is None or not msg.audio_path:
+        raise HTTPException(404, "Audio not found")
+    chat = await session.get(Chat, msg.chat_id)
+    if chat is None or chat.user_id != user.id:
+        raise HTTPException(404, "Audio not found")
+    path = Path(msg.audio_path)
+
+    def _safe_file() -> Path:
+        media_root = get_settings().media_path.resolve()
+        resolved = path.resolve()
+        resolved.relative_to(media_root)
+        if not resolved.is_file():
+            raise FileNotFoundError
+        return resolved
+
+    try:
+        path = await asyncio.to_thread(_safe_file)
+    except (ValueError, FileNotFoundError) as e:
+        raise HTTPException(404, "Audio not found") from e
+    media = {
+        ".webm": "audio/webm",
+        ".ogg": "audio/ogg",
+        ".wav": "audio/wav",
+        ".mp3": "audio/mpeg",
+        ".mp4": "audio/mp4",
+        ".aac": "audio/aac",
+    }.get(path.suffix.lower(), "application/octet-stream")
+    return FileResponse(path, media_type=media, headers={"Cache-Control": "private, max-age=86400"})

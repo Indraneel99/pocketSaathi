@@ -1,3 +1,6 @@
+import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
+
 const ERRORS: Record<string, string> = {
   missing_scopes:
     "pocketSaathi needs access to Gmail and Calendar. Please sign in again and tick both boxes on Google's consent screen.",
@@ -20,9 +23,30 @@ const FEATURES = [
   { title: "Asks before acting", body: "Nothing is sent, booked or submitted without your approval." },
 ];
 
+async function signedInPath(): Promise<string | null> {
+  const session = (await cookies()).get("ps_session")?.value;
+  if (!session) return null;
+  const api = process.env.API_BASE_URL ?? "http://localhost:8000";
+  try {
+    const res = await fetch(`${api}/api/me`, {
+      headers: { cookie: `ps_session=${session}` },
+      cache: "no-store",
+    });
+    if (!res.ok) return null;
+    const me = (await res.json()) as { onboarded?: boolean };
+    return me.onboarded ? "/app" : "/onboarding";
+  } catch {
+    return null;
+  }
+}
+
 export default async function Home({ searchParams }: PageProps<"/">) {
   const { error } = await searchParams;
   const errorText = typeof error === "string" ? (ERRORS[error] ?? `Sign-in failed (${error}).`) : null;
+  if (!errorText) {
+    const next = await signedInPath();
+    if (next) redirect(next);
+  }
 
   return (
     <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col justify-center gap-10 px-6 py-16">

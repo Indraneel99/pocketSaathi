@@ -20,6 +20,9 @@ from app.chat.service import add_message
 from app.config import get_settings
 from app.db import SessionLocal
 from app.language import LANGUAGE_NAMES
+from app.memory.extractor import extract_after_turn
+from app.memory.retrieve import retrieve
+from app.memory.router import prepare_chat
 from app.models import Approval, Chat, Message, Task, User
 from app.sarvam import get_sarvam
 from app.tools import computer  # noqa: F401  (registers browser task tools and the task kind)
@@ -141,7 +144,13 @@ async def run_turn(chat_id: uuid.UUID) -> None:
             return
         user = await session.get(User, chat.user_id)
         assert user is not None
+        await prepare_chat(session, user, chat)
+        await session.refresh(chat)
         await _loop(session, user, chat)
+        try:
+            await extract_after_turn(session, user, chat)
+        except Exception:
+            log.exception("Memory extraction failed for chat %s", chat_id)
 
 
 async def _loop(session: AsyncSession, user: User, chat: Chat) -> None:
@@ -155,7 +164,13 @@ async def _loop(session: AsyncSession, user: User, chat: Chat) -> None:
             select(Task).where(Task.chat_id == chat.id, Task.status.in_(ACTIVE)).order_by(Task.created_at)
         )
     ).all()
-    system = system_prompt(user, language, tasks=task_lines(list(active)))
+    query = next((r.content or "" for r in reversed(rows) if r.role == "user" and r.content), "")
+    try:
+        memories = await retrieve(session, user, chat, query)
+    except Exception:
+        log.exception("Memory retrieval failed for chat %s", chat.id)
+        memories = []
+    system = system_prompt(user, language, memories=memories, tasks=task_lines(list(active)))
 
     for _ in range(get_settings().dispatcher_max_iterations):
         history = build_history(await _recent(session, chat.id))

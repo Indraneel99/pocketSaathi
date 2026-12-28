@@ -530,7 +530,7 @@
       "phase": "memory",
       "day": 4,
       "priority": "P0",
-      "status": "incomplete",
+      "status": "complete",
       "description": "Automatically file each chat into a memory folder and give it a title.",
       "implementation": [
         "Seed default folders on user creation: Profile, Jobs, Travel, Finance, Shopping, Health, Work, Personal (plus a system Briefings chat).",
@@ -546,7 +546,7 @@
         "F004",
         "F009"
       ],
-      "notes": ""
+      "notes": "app/memory/router.py files a user chat on its first message (sarvam-105b, reasoning off, json_schema) and sets an English title; new folders are created only under the cap of 12. If the user already chose a folder, that folder is kept and only the title is filled. Every 4th user message a topic-shift check may post a folder_move card; it never auto-moves. PATCH /api/chats/{id} moves a chat and emits chat.filed. Routing runs at the start of the dispatcher turn so POST /messages stays non-blocking (D028). Verified 2026-12-28: tests/test_folder_router.py (filing, no refile, keep chosen folder, cap, fallback, topic-shift card, briefings skipped); PATCH persist + chat.filed in tests/test_chat_api.py; live scripts/route_samples.py 10/10 first messages across en/hi/te/ta filed to the expected folder. make test 111 passed, make lint clean."
     },
     {
       "id": "F023",
@@ -554,7 +554,7 @@
       "phase": "memory",
       "day": 4,
       "priority": "P0",
-      "status": "incomplete",
+      "status": "complete",
       "description": "Extract durable English facts after turns and tasks, and store them in the right folder without duplicates.",
       "implementation": [
         "services/api/app/memory/extractor.py: after each completed dispatcher turn and finished task, json_schema call -> list of {content, type, folder}.",
@@ -572,7 +572,7 @@
         "F003",
         "F010"
       ],
-      "notes": ""
+      "notes": "app/memory/extractor.py extracts durable English facts after each dispatcher turn (json_schema, reasoning off) and memory_save lets the dispatcher store a fact when the user says remember. Secrets are scrubbed in app/memory/secrets.py (OTP, cards, passwords, tokens); postal PIN codes are kept. Dedupe embeds with the similarity prefix and skips at cosine >= 0.9 when the text is the same, or supersedes when the fact updates the old one. Stored vectors use the document prefix for F024. Verified 2026-12-28: tests/test_memory.py; live scripts/memory_check.py (PIN once, aisle seat supersedes window, OTP/card not stored); live extract_after_turn on 'Remember my PIN code is 500081' created one Profile memory and a second extract did not duplicate. make test 116 passed, make lint clean."
     },
     {
       "id": "F024",
@@ -580,7 +580,7 @@
       "phase": "memory",
       "day": 4,
       "priority": "P0",
-      "status": "incomplete",
+      "status": "complete",
       "description": "Retrieve the right memories for each dispatcher and browser-agent call.",
       "implementation": [
         "Embeddings via embeddinggemma-2 with document/query prefixes (see docs/SARVAM_API_NOTES.md).",
@@ -595,7 +595,7 @@
       "depends_on": [
         "F023"
       ],
-      "notes": ""
+      "notes": "app/memory/retrieve.py returns Profile facts (capped), current-folder facts by recency, then pgvector search across other folders and email_index, budget 20, superseded excluded. Query embeddings use the search prefix; stored memories keep the document prefix. Dispatcher prompt and browser-agent MEMORIES block are filled from retrieve(); memory_search is a read tool. Verified 2026-12-28: tests/test_retrieve.py; live scripts/retrieve_check.py returned the Travel preference and Profile address; live dispatcher answered 'You prefer AC 3-tier on trains.'; live Jobs browser task on httpbin.org/forms/post typed the Profile name and address from memory and did not submit. make test 119 passed, make lint clean."
     },
     {
       "id": "F025",
@@ -603,7 +603,7 @@
       "phase": "memory",
       "day": 4,
       "priority": "P0",
-      "status": "incomplete",
+      "status": "complete",
       "description": "On first login, read recent Gmail and Calendar to seed profile facts and folders.",
       "implementation": [
         "Background job after first sign-in: fetch last ~200 email metadata + snippets and next 30 days of events.",
@@ -621,7 +621,7 @@
         "F022",
         "F024"
       ],
-      "notes": ""
+      "notes": "app/memory/indexer.py runs after Google sign-in (and POST /api/onboarding/start): last ~200 emails (metadata+snippet), next 30 days of calendar, batch json_schema triage into email_index with folder+embedding, profile facts via save_fact, stores gmail_history_id, emits onboarding.progress, posts a greeting in the Briefings chat. Email/calendar text is wrapped untrusted; summaries are secret-scrubbed. GET /api/onboarding reports status. Verified 2026-12-28: tests/test_onboarding.py (filing, OTP scrubbed from summary, greeting, historyId, idempotent skip); live scripts/onboarding_check.py on labelled pocketSaathi test mail only (not the rest of the inbox): 4/4 filed Jobs/Travel/Finance/Work, greeting mentioned the 30 December interview and overdue invoice, 4.1 s. make test 121 passed, make lint clean. Onboarding progress UI is F035."
     },
     {
       "id": "F026",
@@ -676,7 +676,7 @@
       "phase": "language_voice",
       "day": 4,
       "priority": "P0",
-      "status": "incomplete",
+      "status": "complete",
       "description": "Push-to-talk recording in the browser, transcribed with saaras:v4.",
       "implementation": [
         "Web: MediaRecorder push-to-talk button, max 30 s with countdown, waveform/recording indicator.",
@@ -691,7 +691,7 @@
         "F009",
         "F027"
       ],
-      "notes": ""
+      "notes": "POST /api/chats/{id}/voice stores the clip under MEDIA_DIR/voice, transcribes with saaras:v4 language_code=unknown, saves the user message with transcript + language + audio_path, and schedules a dispatcher turn. GET /api/messages/{id}/audio is owner-only. Web: ChatPanel on /app with Speak button, 30 s countdown auto-stop, recording indicator, transcript bubble and audio play. Verified 2026-12-28: tests/test_voice.py; live scripts/voice_check.py 4/4 (en/hi/te/ta TTS clip -> transcript in that language -> reply in that language, audio download 200). make test 123 passed, make lint clean. Signed-in click-through of the recorder was not done in this session (automation browser was logged out)."
     },
     {
       "id": "F029",
@@ -699,7 +699,7 @@
       "phase": "language_voice",
       "day": 4,
       "priority": "P1",
-      "status": "incomplete",
+      "status": "complete",
       "description": "Speak assistant replies with bulbul:v4-flash in the reply language.",
       "implementation": [
         "When voice replies are on (or the user message was a voice note), generate TTS for the final reply using LANGUAGE_VOICES speaker for that language.",
@@ -713,7 +713,7 @@
         "F004",
         "F028"
       ],
-      "notes": ""
+      "notes": "Assistant replies are spoken with bulbul:v4-flash when voice_replies is on or the latest user message was a voice note (D030). Long text is chunked under 2400 characters and WAV parts are concatenated. Audio is stored under MEDIA_DIR/tts and served by GET /api/messages/{id}/audio; message.audio_ready updates the UI. Chat panel has a Speak replies toggle, play controls on assistant bubbles, and auto-play when the preference is on. Verified 2026-12-28: tests/test_tts.py; make test 131 passed, make lint clean; live scripts/tts_check.py 4/4 languages (en/hi/te/ta) plus a 2-chunk join and a chat reply with WAV audio in 2.2 s. Signed-in click-through of auto-play was not done (automation browser was logged out)."
     },
     {
       "id": "F030",
@@ -742,7 +742,7 @@
       "phase": "proactive",
       "day": 4,
       "priority": "P1",
-      "status": "incomplete",
+      "status": "complete",
       "description": "Detect new important emails and create suggestion cards in the right folder.",
       "implementation": [
         "APScheduler job every GMAIL_POLL_MINUTES per active user: Gmail history.list from stored historyId.",
@@ -757,7 +757,7 @@
         "F025",
         "F010"
       ],
-      "notes": ""
+      "notes": "APScheduler polls Gmail history.list every GMAIL_POLL_MINUTES for users with a stored historyId (D031). New messages are triaged with prompts/email_watch.md, added to email_index, and high-importance mail creates a suggestion. GET /api/suggestions and POST accept|dismiss; accept starts a dispatcher turn in that folder. Expired historyId resets the cursor with no inbox backfill. Verified 2026-12-28: tests/test_gmail_watcher.py; make test 136 passed, make lint clean; live scripts/watcher_check.py inserted a labelled interview invite, history.list saw it, triage filed Jobs/high with a calendar+reply action. Check stayed scoped to that labelled message. Suggestion card UI is F037."
     },
     {
       "id": "F032",
@@ -765,7 +765,7 @@
       "phase": "proactive",
       "day": 4,
       "priority": "P1",
-      "status": "incomplete",
+      "status": "complete",
       "description": "Daily spoken briefing in the user's language.",
       "implementation": [
         "Scheduled at BRIEFING_HOUR local time; also a 'Brief me now' button for the demo.",
@@ -779,7 +779,7 @@
         "F010",
         "F029"
       ],
-      "notes": ""
+      "notes": "generate_briefing fetches today's calendar, unread Gmail metadata, and pending tasks/approvals/suggestions, then sarvam-105b writes a briefing in the user's language (D032). Posted in the Briefings chat with TTS even if voice_replies is off. POST /api/briefings is Brief me now; the chat panel has that button. Scheduler checks every 15 min and posts at most one briefing per local day at BRIEFING_HOUR. Verified 2026-12-28: tests/test_briefing.py; make test 139 passed, make lint clean; live scripts/briefing_check.py with labelled test mail produced an English briefing mentioning the Razorpay interview, overdue invoice, train booking and Priya meeting, plus WAV audio from POST /api/briefings."
     },
     {
       "id": "F033",
@@ -808,7 +808,7 @@
       "phase": "ui",
       "day": 4,
       "priority": "P0",
-      "status": "incomplete",
+      "status": "complete",
       "description": "Simple landing page explaining pocketSaathi with a Sign in with Google button.",
       "implementation": [
         "Hero with tagline in 4 languages, 3 feature highlights, Sign in with Google.",
@@ -820,7 +820,7 @@
       "depends_on": [
         "F006"
       ],
-      "notes": ""
+      "notes": "Landing already had the 4-language taglines, 3 feature highlights and Sign in with Google. Added a server-side session check: signed-in users hitting / are redirected to /onboarding or /app. OAuth callback already sends first-time users to /onboarding and returning users to /app. Verified 2026-12-28: logged-out browser shows the landing page; a signed-in request to / returns 307 to /app; /?error=access_denied still shows the error. Google consent itself was not completed in the automation browser."
     },
     {
       "id": "F035",

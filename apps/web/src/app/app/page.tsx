@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
+import { ChatPanel } from "@/components/chat-panel";
 import { LiveView } from "@/components/live-view";
 import { api, ApiError, type Me } from "@/lib/api";
 import { useComputer } from "@/lib/use-computer";
@@ -39,7 +40,8 @@ export default function AppHome() {
         </div>
       </header>
 
-      <section className="w-full max-w-5xl p-6">
+      <section className="grid w-full max-w-6xl gap-6 p-6 lg:grid-cols-2">
+        <ChatPanel />
         <LiveView controls={controls} />
       </section>
     </main>

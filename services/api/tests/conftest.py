@@ -98,6 +98,69 @@ def _fixed_approval_summary(monkeypatch):
     monkeypatch.setattr(policy_gate, "_summary", summary)
 
 
+@pytest.fixture(autouse=True)
+def _stub_folder_router(monkeypatch):
+    """Keep accidental run_turn calls off the live Sarvam API. Router tests override this."""
+
+    class Fake:
+        async def chat_json(self, messages, **kwargs):
+            if kwargs.get("schema_name") == "folder_topic_shift":
+                return {"topic_changed": False, "suggested_folder": None}
+            return {
+                "folder": "Personal",
+                "is_new_folder": False,
+                "new_folder_name": None,
+                "chat_title": "Chat",
+            }
+
+    monkeypatch.setattr("app.memory.router.get_sarvam", lambda: Fake())
+
+
+@pytest.fixture(autouse=True)
+def _stub_memory_extractor(monkeypatch):
+    """Keep accidental extraction off the live Sarvam API. Memory tests override this."""
+
+    class Fake:
+        async def chat_json(self, messages, **kwargs):
+            return {"facts": []}
+
+        async def embed(self, texts, kind="document"):
+            return [[1.0] + [0.0] * 767 for _ in texts]
+
+    async def no_extract(*_a, **_k):
+        return []
+
+    monkeypatch.setattr("app.memory.extractor.get_sarvam", lambda: Fake())
+    monkeypatch.setattr("app.memory.retrieve.get_sarvam", lambda: Fake())
+    monkeypatch.setattr("app.memory.indexer.get_sarvam", lambda: Fake())
+    monkeypatch.setattr("app.agent.dispatcher.extract_after_turn", no_extract)
+
+
+@pytest.fixture(autouse=True)
+def _stub_onboarding(monkeypatch):
+    """Sign-in and other tests must not start a live Gmail index."""
+    monkeypatch.setattr("app.memory.indexer.start_onboarding_background", lambda _user_id: None)
+    monkeypatch.setattr("app.auth.routes.start_onboarding_background", lambda _user_id: None)
+    monkeypatch.setattr("app.memory.routes.start_onboarding_background", lambda _user_id: None)
+
+
+@pytest.fixture(autouse=True)
+def _stub_scheduler(monkeypatch):
+    """Tests must not start the live Gmail poller."""
+    monkeypatch.setattr("app.proactive.scheduler.start_scheduler", lambda: None)
+    monkeypatch.setattr("app.main.start_scheduler", lambda: None)
+
+
+@pytest.fixture(autouse=True)
+def _stub_tts(monkeypatch):
+    """Keep accidental assistant replies off live Bulbul. TTS tests override this."""
+
+    async def no_speak(*_a, **_k):
+        return None
+
+    monkeypatch.setattr("app.voice.speak.maybe_speak_reply", no_speak)
+
+
 @pytest.fixture
 async def user_chat(db):
     user = User(google_sub=f"test-{uuid.uuid4()}", email=f"{uuid.uuid4().hex[:10]}@example.com", name="Test")

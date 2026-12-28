@@ -30,7 +30,8 @@ from app.computer.browser import (
 from app.computer.provisioner import ComputerError, touch, user_in_control
 from app.config import get_settings
 from app.language import LANGUAGE_NAMES
-from app.models import Approval, TaskStep
+from app.memory.retrieve import retrieve
+from app.models import Approval, Chat, TaskStep
 from app.sarvam import SarvamError, get_sarvam
 from app.tools.base import Risk, Tool, ToolContext, ToolError, obj, register
 from app.worker.base import TaskFailed, TaskKind, TaskRun, register_kind
@@ -327,11 +328,28 @@ def validate(
     return None
 
 
-def _user_prompt(run: TaskRun, obs: Observation, error: str | None) -> str:
+async def _task_memories(run: TaskRun) -> list[str]:
+    cached = run.context.get("memories")
+    if isinstance(cached, list):
+        return [str(m) for m in cached]
+    chat = await run.session.get(Chat, run.task.chat_id) if run.task.chat_id else None
+    try:
+        facts = await retrieve(run.session, run.user, chat, run.task.goal)
+    except Exception:
+        log.exception("Memory retrieval failed for task %s", run.task.id)
+        facts = []
+    run._set_context(memories=facts)
+    await run.session.commit()
+    return facts
+
+
+def _user_prompt(run: TaskRun, obs: Observation, error: str | None, memories: list[str] | None = None) -> str:
     parts = [f"GOAL: {run.task.goal}"]
     details = run.context.get("details")
     if details:
         parts.append(f"DETAILS FROM THE USER: {details}")
+    if memories:
+        parts.append("MEMORIES:\n" + "\n".join(f"- {m}" for m in memories))
     parts += [f"STEPS SO FAR:\n{history_text(run.steps)}", f"CURRENT PAGE:\n{obs.render()}"]
     notes = page_notices(obs)
     if notes:
@@ -350,13 +368,14 @@ async def next_action(
     system = PROMPT.read_text().format(language_name=LANGUAGE_NAMES.get(language, "English"))
     error: str | None = None
     always_reason = get_settings().browser_reasoning
+    memories = await _task_memories(run)
     for attempt in range(2):
         # Reasoning is slow; by default only the retry after an invalid answer gets it (D015).
         reason = always_reason or attempt > 0
         action = await get_sarvam().chat_json(
             [
                 {"role": "system", "content": system},
-                {"role": "user", "content": _user_prompt(run, obs, error)},
+                {"role": "user", "content": _user_prompt(run, obs, error, memories)},
             ],
             schema_name="browser_action",
             schema=ACTION_SCHEMA,

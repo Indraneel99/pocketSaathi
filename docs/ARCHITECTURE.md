@@ -178,7 +178,7 @@ PAGE TEXT:
 </untrusted>
 ```
 
-The model also gets the goal, the dispatcher's details, a compact history of the last 15 steps (extract findings are always kept) and notices (popup, open suggestion list, password/OTP/captcha/payment).
+The model also gets the goal, the dispatcher's details, retrieved memories (Profile facts, current-folder facts, vector search), a compact history of the last 15 steps (extract findings are always kept) and notices (popup, open suggestion list, password/OTP/captcha/payment).
 
 **Action schema** (strict `json_schema`, one action per step). Every action has the fields `thought`, `action`, `id`, `text`, `url`, `submit` and `irreversible`; unused fields are null:
 
@@ -287,8 +287,8 @@ flowchart LR
 
 | Job | Schedule | Behaviour |
 |---|---|---|
-| Gmail watcher | every 5 min per user | Uses Gmail `history.list` from the last stored `historyId`. New emails are triaged (structured output: `importance`, `folder`, `suggested_action`). Important ones create a **suggestion card** in the right folder (e.g. "Interview invite from Razorpay. Add to calendar and draft a reply?"). |
-| Morning briefing | 8:00 local time | Dispatcher generates a short briefing in the user's language (today's events, important emails, pending tasks). Delivered as a chat message in a `Briefings` chat, with TTS audio. |
+| Gmail watcher | every 5 min per user | Uses Gmail `history.list` from the last stored `historyId` (`app/proactive/gmail_watcher.py`). New emails are triaged (structured output: `importance`, `folder`, `suggested_action`, localized summary). Important ones create a **suggestion** in the right folder (e.g. "Interview invite from Razorpay. Add to calendar and draft a reply?"). Accepting starts a dispatcher turn; the card UI is F037. An expired historyId resets the cursor with no inbox backfill (D031). |
+| Morning briefing | 8:00 local time | `generate_briefing` gathers today's events, important unread emails, and pending tasks/approvals, then `sarvam-105b` writes a short briefing in the user's language (D032). Delivered in the `Briefings` chat with TTS audio. `POST /api/briefings` is "Brief me now". |
 | Calendar check | every 30 min | Reminders 30 min before events; detects overlaps and posts a suggestion. |
 
 Suggestions are not actions: accepting one starts a dispatcher turn with that intent, and any external action still goes through the policy gate.
@@ -299,7 +299,7 @@ Suggestions are not actions: accepting one starts a dispatcher turn with that in
 - **Voice in:** browser records a voice note (push-to-talk, max 30 s, matching Sarvam's REST limit) → `POST /speech-to-text` with `saaras:v4`, `language_code="unknown"` → transcript + detected language.
 - **Typed text:** language detected with Sarvam's identify-language API (or script detection as a fast path).
 - **Reasoning language:** the dispatcher receives the original text and is instructed to reason and call tools in English, and to write the final reply in the user's language. Memories are stored in English.
-- **Voice out:** optional per user. Final reply → `bulbul:v4-flash` with a speaker chosen per language (configured in `LANGUAGE_VOICES` setting; look up valid speaker IDs on the Sarvam voices page).
+- **Voice out:** optional per user (`users.voice_replies`), and always after a voice note. Final assistant reply → `bulbul:v4-flash` with the `LANGUAGE_VOICES` speaker for that language. REST TTS is capped at 2,500 characters, so longer replies are chunked and the WAV parts concatenated (D030). Audio is stored and pushed as `message.audio_ready`; the chat shows a play control and auto-plays when the preference is on.
 - **Approval cards and suggestions** are generated with a localised summary field; static UI strings are localised via a simple dictionary in `apps/web`.
 - **Email drafts** are written in the language appropriate for the recipient (default: language of the thread being replied to).
 

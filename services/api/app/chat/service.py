@@ -42,9 +42,12 @@ async def add_message(
     tool_calls: list[dict[str, Any]] | None = None,
     tool_call_id: str | None = None,
     meta: dict[str, Any] | None = None,
+    audio_path: str | None = None,
+    message_id: uuid.UUID | None = None,
 ) -> Message:
     """Persist a message, bump the chat, commit, and push it to the UI if it is user-visible."""
     m = Message(
+        id=message_id or uuid.uuid4(),
         chat_id=chat.id,
         role=role,
         content=content,
@@ -52,6 +55,7 @@ async def add_message(
         tool_calls=tool_calls,
         tool_call_id=tool_call_id,
         meta=meta,
+        audio_path=audio_path,
         # Set client-side: server now() is the transaction start, which can tie within a turn.
         created_at=datetime.now(UTC),
     )
@@ -61,6 +65,10 @@ async def add_message(
     await session.refresh(m)
     if is_displayable(m):
         bus.publish(chat.user_id, "message.created", MessageCreated(message=await to_out(session, m)))
+    if m.role == "assistant" and is_displayable(m):
+        from app.voice.speak import maybe_speak_reply
+
+        await maybe_speak_reply(session, chat, m)
     return m
 
 
