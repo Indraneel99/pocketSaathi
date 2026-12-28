@@ -4,7 +4,7 @@ Running log of work on pocketSaathi. Newest session at the top. Every agent sess
 
 ## Current status
 
-- **Phase:** Day 5 demo hardening. Complete: F001–F042, F044. F043 is in progress.
+- **Phase:** Day 5 demo hardening. Complete: F001–F042, F044, F045. F043 is in progress.
 - **Next steps:** Fill the final hackathon form when Discord publishes it (F043). Public URL: https://35-187-241-106.sslip.io. Backup video: `docs/demo/pocketsaathi-demo.mp4`.
 - **Hackathon timeline:** 5 days. Day plan is in `docs/ARCHITECTURE.md` section 11 and in each feature's `day` field.
 - **Known risks:**
@@ -13,6 +13,20 @@ Running log of work on pocketSaathi. Newest session at the top. Every agent sess
   - Bot detection / captchas on popular sites. Demo tasks should use sites that work, with take-over for logins.
 
 ## Session log
+
+### 2026-12-28: Start the computer only when a task needs it
+- **Agent:** Grok 4.7 (Grok Build)
+- **Features worked on:** F045 (complete)
+- **Done:**
+  - Sign-in and onboarding no longer start the container (D041).
+  - A browser task, Start computer, or Take over still calls ensure_computer. The profile volume is unchanged, so cookies survive a stop.
+  - The container stops when a computer task finishes, fails, or is cancelled, and when the user hands control back with nothing left to do. It stays up while the user is in control or another computer task is queued, running, or waiting.
+  - The 30-minute idle reaper still stops a computer left ready, including one that has been waiting, and leaves a taken-over computer or a queued/running task alone. An open live view no longer resets that clock.
+- **Verified by:** tests/test_computer_lifecycle.py, tests/test_worker.py, tests/test_watchdog.py, tests/test_browser_agent.py (15 passed), ruff clean, web tsc clean. Onboarding was not click-tested.
+- **Next steps:**
+  - F043 when the Discord submission form is published.
+- **Blockers / notes for next agent:**
+  - F043 stays in progress until the Discord submission form is filled.
 
 ### 2026-12-28: Backup demo video, README and submission notes
 - **Agent:** Grok 4.7 (Grok Build)

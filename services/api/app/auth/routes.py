@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.deps import current_user
 from app.auth.google import REQUIRED_SCOPES, authorization_url, exchange_code, revoke_google_token
-from app.computer.provisioner import ComputerError, delete_computer, ensure_computer_background
+from app.computer.provisioner import ComputerError, delete_computer
 from app.config import SUPPORTED_LANGUAGES, get_settings
 from app.db import get_session
 from app.memory.folders import seed_default_folders
@@ -110,7 +110,6 @@ async def google_callback(
     await seed_default_folders(session, user.id)
     await session.commit()
 
-    ensure_computer_background(user.id)
     start_onboarding_background(user.id)
 
     resp = RedirectResponse(_web("/app" if user.onboarded else "/onboarding"), status_code=302)

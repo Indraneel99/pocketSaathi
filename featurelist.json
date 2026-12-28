@@ -1042,6 +1042,32 @@
         "F006"
       ],
       "notes": "Verified 2026-12-26 with a scripted signed-in test user against the live API: 4 typed requests (one per language) picked the expected tool and folder, about 3 s total each; Hindi voice note via saaras:v4 worked. The planner is a preview only and will be replaced by the real dispatcher (F0xx Day 2); the page stays as a demo/diagnostics view."
+    },
+    {
+      "id": "F045",
+      "title": "On-demand computer start and stop",
+      "phase": "computer_use",
+      "day": 5,
+      "priority": "P1",
+      "status": "complete",
+      "description": "Start the per-user computer only when a browser task or the live view needs it, and stop it when that work is finished.",
+      "implementation": [
+        "Do not provision a computer at Google sign-in or during onboarding.",
+        "Stop the container when a computer task finishes, is cancelled, or is failed by the watchdog, unless the user is in control or another computer task is still active.",
+        "Handing control back with no task left also stops it. The 30-minute idle reaper remains for a computer left ready, including one waiting on the user, and skips a computer the user is driving or a queued/running task.",
+        "An open live view no longer refreshes the idle clock."
+      ],
+      "acceptance_criteria": [
+        "Sign-in does not start a container.",
+        "A finished browser task stops the computer when the user has not taken over.",
+        "A running task and a computer the user is controlling are not stopped by the idle reaper. A task that is only waiting can be stopped after the idle window.",
+        "The profile volume is kept so the next start resumes the same browser session."
+      ],
+      "depends_on": [
+        "F008",
+        "F018"
+      ],
+      "notes": "Verified 2026-12-28: tests/test_computer_lifecycle.py (idle stop, keep while in control, keep for a waiting task, reaper skips a running task and a takeover, reaper stops a long wait). tests/test_worker.py and tests/test_watchdog.py still pass, and tests/test_browser_agent.py 15 passed. Sign-in no longer calls ensure_computer (app/auth/routes.py). stop_computer still only docker-stops the container; the profile volume is removed only by delete_computer. Web tsc clean. Onboarding no longer starts the computer; that screen was not click-tested in a signed-in browser."
     }
   ]
 }

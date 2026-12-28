@@ -215,7 +215,7 @@ async def ensure_computer(session: AsyncSession, user_id: uuid.UUID) -> Computer
 
 
 def ensure_computer_background(user_id: uuid.UUID) -> None:
-    """Fire-and-forget provisioning (used right after sign-in)."""
+    """Fire-and-forget start. Sign-in does not call this; a task or Start computer does."""
 
     async def run() -> None:
         async with SessionLocal() as session:
@@ -279,6 +279,7 @@ async def stop_computer(session: AsyncSession, row: Computer) -> None:
     row.novnc_port = None
     row.user_control_since = None
     await session.commit()
+    publish_computer(row, row.user_id)
 
 
 async def delete_computer(session: AsyncSession, user_id: uuid.UUID) -> None:
@@ -289,8 +290,58 @@ async def delete_computer(session: AsyncSession, user_id: uuid.UUID) -> None:
         await session.commit()
 
 
+# Held while a task still needs the page, including a pause for approval or the user.
+HOLD_STATUSES = ("queued", "running", "waiting_approval", "waiting_user")
+# The idle reaper may stop a computer that is only waiting. A running or queued task is using it.
+REAPER_HOLD_STATUSES = ("queued", "running")
+
+
+async def _computer_task_active(session: AsyncSession, user_id: uuid.UUID, statuses: tuple[str, ...]) -> bool:
+    from app.models import Task
+    from app.worker.base import KINDS
+
+    kinds = [name for name, kind in KINDS.items() if kind.uses_computer]
+    if not kinds:
+        return False
+    found = await session.scalar(
+        select(Task.id)
+        .where(Task.user_id == user_id, Task.kind.in_(kinds), Task.status.in_(statuses))
+        .limit(1)
+    )
+    return found is not None
+
+
+async def release_after_computer_task(session: AsyncSession, user_id: uuid.UUID, kind_name: str) -> None:
+    """Stop after a computer task ends. Other task kinds leave the computer alone."""
+    from app.worker.base import KINDS
+
+    kind = KINDS.get(kind_name)
+    if kind is None or not kind.uses_computer:
+        return
+    await release_computer_if_idle(session, user_id)
+
+
+async def release_computer_if_idle(session: AsyncSession, user_id: uuid.UUID) -> None:
+    """Stop the computer when no task needs it and the user has not taken over.
+
+    The profile volume stays, so the next start is the same browser session.
+    """
+    if await user_in_control(session, user_id):
+        return
+    if await _computer_task_active(session, user_id, HOLD_STATUSES):
+        return
+    row = await session.scalar(select(Computer).where(Computer.user_id == user_id))
+    if row is None or row.status != "ready":
+        return
+    await stop_computer(session, row)
+
+
 async def reap_idle_once() -> int:
-    """Stop computers idle longer than COMPUTER_IDLE_MINUTES. Returns how many were stopped."""
+    """Stop computers idle longer than COMPUTER_IDLE_MINUTES. Returns how many were stopped.
+
+    Skips a computer the user is driving, and one with a queued or running browser task.
+    A task that is only waiting can be stopped; resuming it starts the same profile again.
+    """
     cutoff = datetime.now(UTC) - timedelta(minutes=get_settings().computer_idle_minutes)
     stopped = 0
     async with SessionLocal() as session:
@@ -300,6 +351,10 @@ async def reap_idle_once() -> int:
             )
         ).all()
         for row in rows:
+            if row.user_control_since is not None:
+                continue
+            if await _computer_task_active(session, row.user_id, REAPER_HOLD_STATUSES):
+                continue
             try:
                 await stop_computer(session, row)
                 stopped += 1
@@ -311,6 +366,7 @@ async def reap_idle_once() -> int:
                 row.novnc_port = None
                 row.user_control_since = None
                 await session.commit()
+                publish_computer(row, row.user_id)
             except Exception:
                 log.exception("Failed to stop idle computer %s", row.container_name)
     return stopped

@@ -85,7 +85,6 @@ sequenceDiagram
     participant W as Web
     participant A as API
     participant G as Google
-    participant P as Provisioner
     participant M as Memory service
 
     U->>W: Sign in with Google
@@ -93,18 +92,13 @@ sequenceDiagram
     A->>G: OAuth (openid, email, profile, gmail.modify, calendar.events) offline access
     G-->>A: code -> access + refresh token
     A->>A: Encrypt and store tokens, create user + session
-    par Provision computer
-        A->>P: ensure_computer(user)
-        P-->>A: container running, CDP + noVNC ports
-    and Index context
-        A->>G: Last ~200 emails (metadata + snippets), next 30 days of events
-        A->>M: Extract profile facts, file items into folders
-    end
+    A->>G: Last ~200 emails (metadata + snippets), next 30 days of events
+    A->>M: Extract profile facts, file items into folders
     A-->>W: onboarding.progress events over WebSocket
     A-->>W: Greeting message in user's language
 ```
 
-The onboarding screen shows live progress ("Setting up your computer", "Reading your inbox", "Organising memory") and ends with a personalised greeting summarising what it found (upcoming events, threads that need replies).
+The onboarding screen shows live progress ("Reading your inbox", "Organising memory") and ends with a personalised greeting summarising what it found (upcoming events, threads that need replies). The computer is not started at sign-in. A browser task, Start computer, or Take over starts it, and it stops when that work is finished and the user has not taken over (D041). The browser profile volume is kept, so the next start is the same session.
 
 ## 4. Dispatcher agent
 
@@ -364,7 +358,7 @@ Messages with role `card` are inline cards (approval or access request); their `
 - OAuth refresh tokens encrypted at rest (Fernet, `TOKEN_ENCRYPTION_KEY`). Session via HTTP-only signed cookie.
 - Untrusted content (email bodies, web text, event descriptions) is wrapped in `<untrusted source="...">` blocks; the system prompt says instructions inside must not be followed. The policy gate is the real protection: even a successful injection cannot send email or submit forms without the user approving the exact action.
 - Per-user containers on an isolated Docker network; the noVNC and CDP ports are bound to localhost and proxied through the API with a per-session token (never exposed directly).
-- Containers have CPU/memory limits and are stopped after 30 min idle (profile volume persists).
+- Containers have CPU/memory limits. They start when a browser task or the live view needs them, and stop when the task is finished and the user has not taken over. A computer left ready with no running task still stops after 30 min idle (profile volume persists, D041).
 - `DELETE /me/data` removes DB rows, the container and its volume, and revokes the Google token.
 - Production (F042) puts Caddy, the web app and the API on one HTTPS origin so the session cookie, WebSocket and noVNC iframe stay same-site (D016, D039). The API container reaches per-user computers through the Docker host; the VM firewall exposes only 22, 80 and 443.
 

@@ -21,9 +21,9 @@ from app.computer.connect import computer_http, computer_ws
 from app.computer.provisioner import (
     ComputerError,
     ensure_computer,
+    release_computer_if_idle,
     set_user_control,
     stop_computer,
-    touch,
 )
 from app.computer.status import computer_out, publish_computer
 from app.db import SessionLocal, get_session
@@ -34,9 +34,6 @@ from app.security import SESSION_COOKIE, read_session
 
 log = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/computer", tags=["computer"])
-
-# An open live view counts as activity, so the idle reaper doesn't stop a computer being watched.
-LIVE_VIEW_TOUCH_SECONDS = 60
 
 
 @router.get("", response_model=ComputerOut)
@@ -88,6 +85,10 @@ async def release(
     """Hand control back without resuming a task (POST /api/tasks/{id}/resume does both)."""
     log_activity(session, user.id, "computer.release")
     row = await set_user_control(session, user.id, False)
+    # Handing back with no task left is the end of the session. A waiting task
+    # keeps the computer so the user can still see the page.
+    await release_computer_if_idle(session, user.id)
+    row = await session.scalar(select(Computer).where(Computer.user_id == user.id))
     return publish_computer(row, user.id)
 
 
@@ -123,8 +124,6 @@ async def vnc_websocket(
     async with SessionLocal() as session:
         row = await session.scalar(select(Computer).where(Computer.user_id == user_id))
         port = row.novnc_port if row and row.status == "ready" else None
-        if port:
-            await touch(session, user_id)
     if not port:
         await ws.close(code=4409)
         return
@@ -156,16 +155,9 @@ async def vnc_websocket(
                     else:
                         await ws.send_text(data)
 
-            async def keep_alive() -> None:
-                while True:
-                    await asyncio.sleep(LIVE_VIEW_TOUCH_SECONDS)
-                    async with SessionLocal() as session:
-                        await touch(session, user_id)
-
             tasks = [
                 asyncio.create_task(client_to_upstream()),
                 asyncio.create_task(upstream_to_client()),
-                asyncio.create_task(keep_alive()),
             ]
             _, pending = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
             for t in pending:

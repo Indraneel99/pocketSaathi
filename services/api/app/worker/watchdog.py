@@ -8,6 +8,7 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import select, update
 
 from app.activity import log_activity
+from app.computer.provisioner import release_after_computer_task
 from app.config import get_settings
 from app.db import SessionLocal
 from app.errors import user_message
@@ -57,6 +58,10 @@ async def _fail_one(task_id, cutoff: datetime) -> bool:
         task = await session.get(Task, task_id)
         assert task is not None
         await publish_task(session, task)
+        kind_name = task.kind
+        owner = task.user_id
     worker.abort(task_id)
+    async with SessionLocal() as session:
+        await release_after_computer_task(session, owner, kind_name)
     await notify_chat(task)
     return True

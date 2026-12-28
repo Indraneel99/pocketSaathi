@@ -9,10 +9,11 @@ import logging
 import uuid
 from typing import Any
 
-from sqlalchemy import select, update
+from sqlalchemy import select
 
 from app.activity import log_activity
 from app.chat.service import add_message
+from app.computer.provisioner import release_after_computer_task
 from app.computer.status import publish_computer
 from app.config import get_settings
 from app.db import SessionLocal
@@ -185,6 +186,10 @@ class Worker:
         s, task = run.session, run.task
         await s.refresh(task)
         if task.status != "running":
+            # Cancel already moved a running task to a finished status. The handler has
+            # left the browser, so the computer can stop if nothing else needs it.
+            if task.status in ("done", "failed", "cancelled"):
+                await release_after_computer_task(s, task.user_id, task.kind)
             return
         task.status = status
         task.result = result
@@ -192,6 +197,7 @@ class Worker:
         log_activity(s, task.user_id, f"task.{status}", {"error": error} if error else {}, task.id)
         await s.commit()
         await publish_task(s, task)
+        await release_after_computer_task(s, task.user_id, task.kind)
         if status != "cancelled":
             await notify_chat(task)
 
@@ -272,23 +278,29 @@ async def resume(task: Task, reply: str) -> bool:
 
 async def cancel(task_id: uuid.UUID, user_id: uuid.UUID) -> Task | None:
     async with SessionLocal() as s:
-        result = await s.execute(
-            update(Task)
-            .where(
-                Task.id == task_id,
-                Task.user_id == user_id,
-                Task.status.in_(("queued", "running", "waiting_approval", "waiting_user")),
+        task = await s.get(Task, task_id, with_for_update=True)
+        if (
+            task is None
+            or task.user_id != user_id
+            or task.status
+            not in (
+                "queued",
+                "running",
+                "waiting_approval",
+                "waiting_user",
             )
-            .values(status="cancelled")
-            .returning(Task.id)
-        )
-        if result.scalar() is None:
+        ):
             return None
+        # A running handler is still inside the browser. It exits at the next step,
+        # and _finish stops the computer after that. A queued or waiting task has
+        # no handler, so stop now.
+        was_running = task.status == "running"
+        task.status = "cancelled"
         log_activity(s, user_id, "task.cancel_requested", {}, task_id)
         await s.commit()
-        task = await s.get(Task, task_id)
-        assert task is not None
         await publish_task(s, task)
+        if not was_running:
+            await release_after_computer_task(s, user_id, task.kind)
         return task
 
 

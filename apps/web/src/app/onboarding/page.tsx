@@ -28,10 +28,10 @@ const SETUP_STEPS: { id: "computer" | "inbox" | "calendar" | "memory"; label: I1
 type StepState = "pending" | "active" | "done" | "error";
 
 function computerState(status: ComputerStatus["status"] | undefined): StepState {
-  if (status === "ready" || status === "stopped") return "done";
   if (status === "error") return "error";
   if (status === "starting") return "active";
-  return "pending";
+  // The computer stays off until a task or the Start button needs it.
+  return "done";
 }
 
 function progressState(
@@ -102,38 +102,16 @@ export default function Onboarding() {
     if (phase !== "setup") return;
     let cancelled = false;
     let startedIndex = false;
-    let startedComputer = false;
 
     async function refresh() {
       try {
         const next = await api<OnboardingStatus>("/api/onboarding");
         if (cancelled) return;
         setStatus(next);
-        setComputer((prev) =>
-          prev?.status === "error" && next.computer.status === "none" ? prev : next.computer,
-        );
+        setComputer(next.computer);
         if (!startedIndex && !next.indexed) {
           startedIndex = true;
           await api("/api/onboarding/start", { method: "POST" });
-        }
-        if (
-          !startedComputer &&
-          (next.computer.status === "none" || next.computer.status === "stopped" || next.computer.status === "error")
-        ) {
-          startedComputer = true;
-          try {
-            const started = await api<ComputerStatus>("/api/computer/start", { method: "POST" });
-            if (!cancelled) setComputer(started);
-          } catch (e) {
-            if (!cancelled) {
-              setComputer({
-                status: "error",
-                vnc_url: null,
-                last_error: e instanceof Error ? e.message : t(language, "computerCouldNotStart"),
-                user_control: false,
-              });
-            }
-          }
         }
       } catch (e) {
         if (!cancelled) setError(e instanceof Error ? e.message : t(language, "loadSetup"));
@@ -185,7 +163,7 @@ export default function Onboarding() {
                 ? t(language, "computerCouldNotStart")
                 : computerStatus === "starting"
                   ? t(language, "startingChromium")
-                  : null,
+                  : t(language, "computerOnDemand"),
         };
       }
       const progress = steps[step.id] as OnboardingProgress | undefined;
@@ -237,9 +215,6 @@ export default function Onboarding() {
     setError(null);
     try {
       await api("/api/onboarding/start", { method: "POST" });
-      if (computerStatus === "error" || computerStatus === "none") {
-        setComputer(await api<ComputerStatus>("/api/computer/start", { method: "POST" }));
-      }
     } catch (e) {
       setError(e instanceof Error ? e.message : t(language, "retrySetup"));
     }
