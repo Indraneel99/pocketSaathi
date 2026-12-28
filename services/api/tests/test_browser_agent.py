@@ -11,9 +11,10 @@ from sqlalchemy import func, select
 
 from app.agent import browser_agent, policy_gate
 from app.computer.browser import Browser, Element, Observation
+from app.computer.provisioner import set_user_control, user_in_control
 from app.config import get_settings
 from app.db import SessionLocal
-from app.models import Approval, Message, Task, TaskStep
+from app.models import Approval, Computer, Message, Task, TaskStep
 from app.tools.base import ToolContext
 from tests.test_worker import _client, _wait_status, env  # noqa: F401  (env is a fixture)
 
@@ -239,6 +240,9 @@ async def test_typing_into_a_password_field_forces_a_login_request(shop):
     [card] = await _card(chat.id, "access")
     assert card.meta["kind"] == "login" and "never type passwords" in card.content
     assert "This page has a password field" in model.prompts[0]
+    steps = await _steps(tid)
+    assert steps[1].action["text"] == "(withheld)"
+    assert all("hunter2" not in json.dumps(s.action) for s in steps)
 
 
 async def test_payment_page_always_pauses(shop):
@@ -281,6 +285,81 @@ async def test_approved_action_is_not_run_if_the_page_changed(shop):
     async with _client(user) as c:
         r = await c.post(f"/api/approvals/{card.meta['approval_id']}", json={"decision": "allow_once"})
     assert r.json()["status"] == "failed" and "page changed" in r.json()["result"]["error"]
+
+
+async def _ready_computer(user) -> None:
+    async with SessionLocal() as s:
+        s.add(Computer(user_id=user.id, container_name="c", volume_name="v", status="ready"))
+        await s.commit()
+
+
+async def test_take_over_pauses_the_task_and_done_continue_hands_back(shop):
+    page, script, start, user, chat, _ = shop
+    async with _client(user) as c:
+        assert (await c.post("/api/computer/takeover")).status_code == 409  # no computer yet
+        await _ready_computer(user)
+        r = await c.post("/api/computer/takeover")
+        assert r.status_code == 200 and r.json()["user_control"] is True
+        assert "view_only=0" in r.json()["vnc_url"]
+
+        model = script(act("type", 1, "Indra"), act("done", text="Typed."))
+        tid = await start()
+        task = await _wait_status(tid, ("waiting_user",))
+        assert task.context["question"]["kind"] == "takeover"
+        assert model.prompts == []  # paused before asking the model or touching the page
+        [card] = await _card(chat.id, "access")
+        assert card.meta["kind"] == "takeover" and "Done, continue" in card.content
+
+        assert (await c.post(f"/api/tasks/{tid}/resume", json={})).status_code == 200
+        status = (await c.get("/api/computer")).json()
+        assert status["user_control"] is False and "view_only=1" in status["vnc_url"]
+    await _wait_status(tid, ("done",))
+    assert await page.input_value("input >> nth=0") == "Indra"
+    assert "USER took over the browser and handed it back." in model.prompts[0]
+
+
+async def test_agent_sends_no_input_if_the_user_takes_over_while_it_thinks(shop):
+    page, script, start, user, chat, _ = shop
+    await _ready_computer(user)
+    model = script(act("type", 1, "Indra"), act("type", 1, "Indra"), act("done", text="ok"))
+    answer = model.chat_json
+
+    async def take_over_mid_call(messages, **kwargs):
+        if not model.prompts:
+            async with SessionLocal() as s:
+                await set_user_control(s, user.id, True)
+        return await answer(messages, **kwargs)
+
+    model.chat_json = take_over_mid_call
+    tid = await start()
+    task = await _wait_status(tid, ("waiting_user",))
+    assert task.context["question"]["kind"] == "takeover"
+    assert await page.input_value("input >> nth=0") == ""
+    assert await _steps(tid) == []
+
+    async with SessionLocal() as s:
+        await policy_gate.execute(
+            ToolContext(s, user, chat_id=chat.id),
+            "computer_task_reply",
+            {"task_id": str(tid), "reply": "done, continue"},
+        )
+        assert not await user_in_control(s, user.id)
+    await _wait_status(tid, ("done",))
+    assert await page.input_value("input >> nth=0") == "Indra"
+
+
+async def test_approved_action_is_not_run_while_the_user_is_in_control(shop):
+    page, script, start, user, chat, _ = shop
+    await _ready_computer(user)
+    script(act("click", 3))
+    tid = await start()
+    await _wait_status(tid, ("waiting_approval",))
+    [card] = await _card(chat.id, "approval")
+    async with _client(user) as c:
+        await c.post("/api/computer/takeover")
+        r = await c.post(f"/api/approvals/{card.meta['approval_id']}", json={"decision": "allow_once"})
+    assert r.json()["status"] == "failed" and "controlling the browser" in r.json()["result"]["error"]
+    assert await page.text_content("#out") == ""
 
 
 async def test_dispatcher_tools_start_reply_status_and_cancel(shop):

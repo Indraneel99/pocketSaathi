@@ -27,7 +27,7 @@ from app.computer.browser import (
     open_user_browser,
     screenshot_file,
 )
-from app.computer.provisioner import ComputerError, touch
+from app.computer.provisioner import ComputerError, touch, user_in_control
 from app.config import get_settings
 from app.language import LANGUAGE_NAMES
 from app.models import Approval, TaskStep
@@ -108,6 +108,12 @@ MESSAGES: dict[str, dict[str, str]] = {
         "hi-IN": "मैं {site} के भुगतान पेज तक पहुँच गया हूँ। मैं भुगतान नहीं करता: कृपया ब्राउज़र अपने हाथ में लेकर खुद देखें और भुगतान करें।",
         "te-IN": "{site} లో చెల్లింపు పేజీకి చేరుకున్నాను. నేను చెల్లింపులు చేయను: దయచేసి బ్రౌజర్‌ని తీసుకుని మీరే చూసి చెల్లించండి.",
         "ta-IN": "{site} இல் பணம் செலுத்தும் பக்கத்தை அடைந்துவிட்டேன். நான் பணம் செலுத்துவதில்லை: உலாவியை எடுத்துக்கொண்டு நீங்களே பார்த்து செலுத்துங்கள்.",
+    },
+    "takeover": {
+        "en-IN": "You're controlling the browser, so I've paused. Press \"Done, continue\" when you want me to carry on.",
+        "hi-IN": 'ब्राउज़र अभी आपके हाथ में है, इसलिए मैं रुक गया हूँ। जब आप चाहें कि मैं आगे बढ़ूँ, "हो गया, आगे बढ़ें" दबाएँ।',
+        "te-IN": 'బ్రౌజర్ ఇప్పుడు మీ నియంత్రణలో ఉంది, అందుకే నేను ఆగాను. నేను కొనసాగించాలనుకున్నప్పుడు "అయిపోయింది, కొనసాగించు" నొక్కండి.',
+        "ta-IN": 'உலாவி இப்போது உங்கள் கட்டுப்பாட்டில் உள்ளது, அதனால் நான் நிறுத்தியுள்ளேன். நான் தொடர வேண்டுமெனில் "முடிந்தது, தொடரவும்" அழுத்துங்கள்.',
     },
 }
 
@@ -414,18 +420,26 @@ async def _record_approval(run: TaskRun, browser: Browser, approval: Approval) -
     await _record(run, browser, action, outcome, None)
 
 
+async def _yield_to_user(run: TaskRun, language: str) -> None:
+    """Pause (waiting_user) while the user has taken over the live view. Called before every
+    model step and right before any input is sent, so the agent never acts under the user."""
+    if await user_in_control(run.session, run.user.id):
+        await run.ask_user(_message("takeover", language), kind="takeover")
+
+
 async def run_browser_task(run: TaskRun) -> dict[str, Any]:
     language = await run.language()
     approval = await run.resolved_approval()
     reply = await run.take_user_reply()
     try:
         async with open_user_browser(run.session, run.user.id) as browser:
-            if not run.steps:
-                await browser.close_other_tabs()
             if approval is not None:
                 await _record_approval(run, browser, approval)
             if reply is not None:
                 await run.step({"action": "user_reply", "text": reply}, {"ok": True})
+            await _yield_to_user(run, language)
+            if not run.steps:
+                await browser.close_other_tabs()
             return await _loop(run, browser, language)
     except ComputerError as e:
         raise TaskFailed(f"The computer could not start: {e}") from e
@@ -441,6 +455,7 @@ async def _loop(run: TaskRun, browser: Browser, language: str) -> dict[str, Any]
                 f"Stopped after {len(run.steps)} steps without finishing. Found so far: "
                 + wrap_untrusted("browser task", found)
             )
+        await _yield_to_user(run, language)
         await touch(run.session, run.user.id)
         obs = await browser.observe()
 
@@ -464,7 +479,10 @@ async def _loop(run: TaskRun, browser: Browser, language: str) -> dict[str, Any]
 
         pause = forced_pause(action, obs)
         if pause is not None:
-            await _record(run, None, _clean(action), {"ok": False, "error": f"stopped: needs {pause}"}, obs)
+            stopped = _clean(action)
+            if pause in ("login", "otp") and "text" in stopped:
+                stopped["text"] = "(withheld)"  # never store what was meant for a password/OTP field
+            await _record(run, None, stopped, {"ok": False, "error": f"stopped: needs {pause}"}, obs)
             await run.step({"action": "request_access", "text": pause, "auto": True}, {"ok": True})
             await run.ask_user(_message(pause, language, site=_site(obs.url)), kind=pause)
 
@@ -486,6 +504,8 @@ async def _loop(run: TaskRun, browser: Browser, language: str) -> dict[str, Any]
             pause_kind = "question" if kind == "ask_user" else access_kind(text, obs)
             await run.ask_user(text, kind=pause_kind)
 
+        # The model call takes seconds; the user may have taken over meanwhile.
+        await _yield_to_user(run, language)
         element = obs.element(action["id"]) if isinstance(action.get("id"), int) else None
         if is_irreversible(action, element):
             args = {
@@ -505,7 +525,7 @@ async def _loop(run: TaskRun, browser: Browser, language: str) -> dict[str, Any]
         await _record(run, browser, _clean(action), outcome, obs)
 
 
-register_kind(TaskKind(KIND, run_browser_task, exclusive_per_user=True))
+register_kind(TaskKind(KIND, run_browser_task, exclusive_per_user=True, uses_computer=True))
 
 
 # --- The gated tool for irreversible browser actions ---
@@ -532,6 +552,8 @@ async def _perform(browser: Browser, args: dict[str, Any]) -> dict[str, Any]:
 
 
 async def browser_action(ctx: ToolContext, args: dict[str, Any]) -> dict[str, Any]:
+    if await user_in_control(ctx.session, ctx.user.id):
+        raise ToolError("You are controlling the browser, so the approved action was not performed.")
     if ctx.browser is not None:
         return await _perform(ctx.browser, args)
     # Approved from the UI while the task is paused: act in the user's computer directly.

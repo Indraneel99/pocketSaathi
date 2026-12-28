@@ -222,6 +222,22 @@ async def touch(session: AsyncSession, user_id: uuid.UUID) -> None:
         await session.commit()
 
 
+async def user_in_control(session: AsyncSession, user_id: uuid.UUID) -> bool:
+    # A column select always reads the database; a loaded Computer row could be stale.
+    since = await session.scalar(select(Computer.user_control_since).where(Computer.user_id == user_id))
+    return since is not None
+
+
+async def set_user_control(session: AsyncSession, user_id: uuid.UUID, on: bool) -> Computer | None:
+    row = await session.scalar(select(Computer).where(Computer.user_id == user_id))
+    if row is None:
+        return None
+    row.user_control_since = datetime.now(UTC) if on else None
+    row.last_active_at = datetime.now(UTC)
+    await session.commit()
+    return row
+
+
 async def _close_browser_gracefully(cdp_port: int) -> None:
     """Chromium only flushes cookies to disk periodically or on clean exit; a container stop
     kills it too fast, so logins would be lost. Ask it to quit first."""
@@ -246,6 +262,7 @@ async def stop_computer(session: AsyncSession, row: Computer) -> None:
     row.status = "stopped"
     row.cdp_port = None
     row.novnc_port = None
+    row.user_control_since = None
     await session.commit()
 
 
@@ -277,6 +294,7 @@ async def reap_idle_once() -> int:
                 row.status = "stopped"
                 row.cdp_port = None
                 row.novnc_port = None
+                row.user_control_since = None
                 await session.commit()
             except Exception:
                 log.exception("Failed to stop idle computer %s", row.container_name)

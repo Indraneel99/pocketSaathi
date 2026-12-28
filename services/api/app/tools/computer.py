@@ -80,9 +80,7 @@ async def task_status(ctx: ToolContext, args: dict[str, Any]) -> dict[str, Any]:
 
 async def task_reply(ctx: ToolContext, args: dict[str, Any]) -> dict[str, Any]:
     task = await _owned_task(ctx, args["task_id"])
-    if not await runner.requeue(
-        task.id, from_statuses=("waiting_user",), context={"user_reply": args["reply"]}
-    ):
+    if not await runner.resume(task, args["reply"]):
         raise ToolError(f"The task is {task.status}, not waiting for an answer.")
     return {"status": "The task continues with the user's answer."}
 

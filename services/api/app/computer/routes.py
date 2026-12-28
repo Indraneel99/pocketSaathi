@@ -12,52 +12,36 @@ from fastapi import (
     WebSocketDisconnect,
 )
 from fastapi.responses import Response
-from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.activity import log_activity
 from app.auth.deps import current_user
 from app.computer.provisioner import (
     ComputerError,
     ensure_computer,
+    set_user_control,
     stop_computer,
     touch,
 )
-from app.config import get_settings
+from app.computer.status import computer_out, publish_computer
 from app.db import SessionLocal, get_session
 from app.models import Computer, User
+from app.schemas import ComputerOut
 from app.security import SESSION_COOKIE, read_session
 
 log = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/computer", tags=["computer"])
 
-
-class ComputerOut(BaseModel):
-    status: str
-    vnc_url: str | None
-    last_error: str | None
-
-
-def _vnc_url(view_only: bool = True) -> str:
-    base = get_settings().api_base_url.rstrip("/")
-    return (
-        f"{base}/api/computer/vnc/vnc.html?path=api/computer/vnc/websockify"
-        f"&autoconnect=1&resize=scale&reconnect=1&view_only={1 if view_only else 0}"
-    )
+# An open live view counts as activity, so the idle reaper doesn't stop a computer being watched.
+LIVE_VIEW_TOUCH_SECONDS = 60
 
 
 @router.get("", response_model=ComputerOut)
 async def get_computer(
     user: User = Depends(current_user), session: AsyncSession = Depends(get_session)
 ) -> ComputerOut:
-    row = await session.scalar(select(Computer).where(Computer.user_id == user.id))
-    if row is None:
-        return ComputerOut(status="none", vnc_url=None, last_error=None)
-    return ComputerOut(
-        status=row.status,
-        vnc_url=_vnc_url() if row.status == "ready" else None,
-        last_error=row.last_error,
-    )
+    return computer_out(await session.scalar(select(Computer).where(Computer.user_id == user.id)))
 
 
 @router.post("/start", response_model=ComputerOut)
@@ -68,7 +52,7 @@ async def start_computer(
         row = await ensure_computer(session, user.id)
     except ComputerError as e:
         raise HTTPException(503, str(e)) from e
-    return ComputerOut(status=row.status, vnc_url=_vnc_url(), last_error=None)
+    return publish_computer(row, user.id)
 
 
 @router.post("/restart", response_model=ComputerOut)
@@ -79,6 +63,30 @@ async def restart_computer(
     if row is not None and row.status == "ready":
         await stop_computer(session, row)
     return await start_computer(user, session)
+
+
+@router.post("/takeover", response_model=ComputerOut)
+async def take_over(
+    user: User = Depends(current_user), session: AsyncSession = Depends(get_session)
+) -> ComputerOut:
+    """Give the user the mouse and keyboard. A running browser task pauses before its next
+    action (the agent checks this flag in code before every input it sends)."""
+    row = await session.scalar(select(Computer).where(Computer.user_id == user.id))
+    if row is None or row.status != "ready":
+        raise HTTPException(409, "Computer is not running")
+    log_activity(session, user.id, "computer.takeover")
+    row = await set_user_control(session, user.id, True)
+    return publish_computer(row, user.id)
+
+
+@router.post("/release", response_model=ComputerOut)
+async def release(
+    user: User = Depends(current_user), session: AsyncSession = Depends(get_session)
+) -> ComputerOut:
+    """Hand control back without resuming a task (POST /api/tasks/{id}/resume does both)."""
+    log_activity(session, user.id, "computer.release")
+    row = await set_user_control(session, user.id, False)
+    return publish_computer(row, user.id)
 
 
 async def _novnc_port(user: User, session: AsyncSession) -> int:
@@ -146,9 +154,16 @@ async def vnc_websocket(
                     else:
                         await ws.send_text(data)
 
+            async def keep_alive() -> None:
+                while True:
+                    await asyncio.sleep(LIVE_VIEW_TOUCH_SECONDS)
+                    async with SessionLocal() as session:
+                        await touch(session, user_id)
+
             tasks = [
                 asyncio.create_task(client_to_upstream()),
                 asyncio.create_task(upstream_to_client()),
+                asyncio.create_task(keep_alive()),
             ]
             _, pending = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
             for t in pending:

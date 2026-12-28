@@ -14,6 +14,8 @@ export type ComputerStatus = {
   status: "none" | "starting" | "ready" | "stopped" | "error";
   vnc_url: string | null;
   last_error: string | null;
+  // The user has taken over; vnc_url is interactive and the agent sends no input.
+  user_control: boolean;
 };
 
 export type LanguageCode = "en-IN" | "hi-IN" | "te-IN" | "ta-IN";
@@ -65,21 +67,54 @@ export type Message = {
   approval: Approval | null;
 };
 
+export type TaskStatus =
+  | "queued"
+  | "running"
+  | "waiting_approval"
+  | "waiting_user"
+  | "done"
+  | "failed"
+  | "cancelled";
+
+export type QuestionKind = "question" | "login" | "otp" | "captcha" | "payment" | "takeover" | "other";
+
+export type Task = {
+  id: string;
+  chat_id: string | null;
+  kind: string;
+  goal: string;
+  status: TaskStatus;
+  result: unknown;
+  error: string | null;
+  step_count: number;
+  question: { kind: QuestionKind; text: string } | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type TaskStep = {
+  id: string;
+  task_id: string;
+  index: number;
+  action: { action?: string; thought?: string; text?: string; url?: string; id?: number } | null;
+  outcome: { ok?: boolean; error?: string; message?: string } | null;
+  screenshot_path: string | null;
+  created_at: string;
+};
+
+export const ACTIVE_TASK_STATUSES: TaskStatus[] = ["queued", "running", "waiting_approval", "waiting_user"];
+
 export type ServerEvent =
   | { type: "hello"; data: Record<string, never> }
   | { type: "message.created"; data: { message: Message } }
   | { type: "turn.status"; data: { chat_id: string; running: boolean } }
   | { type: "chat.updated" | "chat.filed"; data: { chat: Chat } }
   | { type: "approval.requested" | "approval.resolved"; data: { approval: Approval } }
+  | { type: "task.updated"; data: { task: Task } }
+  | { type: "task.step"; data: { step: TaskStep } }
+  | { type: "computer.status"; data: ComputerStatus }
   | {
-      type:
-        | "task.updated"
-        | "task.step"
-        | "onboarding.progress"
-        | "message.audio_ready"
-        | "suggestion.created"
-        | "computer.status"
-        | "memory.updated";
+      type: "onboarding.progress" | "message.audio_ready" | "suggestion.created" | "memory.updated";
       data: Record<string, unknown>;
     };
 

@@ -93,6 +93,8 @@ class Computer(TimestampMixin, Base):
     novnc_port: Mapped[int | None] = mapped_column(Integer)
     last_active_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_error: Mapped[str | None] = mapped_column(Text)
+    # Set while the user has taken over the live view; the agent must not send input then.
+    user_control_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class Folder(TimestampMixin, Base):
@@ -150,6 +152,13 @@ class Task(TimestampMixin, Base):
     result: Mapped[Any | None] = mapped_column(JSONB)
     step_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     error: Mapped[str | None] = mapped_column(Text)
+
+    @property
+    def question(self) -> dict[str, Any] | None:
+        """What a waiting_user task asked: {kind, text}."""
+        if self.status != "waiting_user":
+            return None
+        return (self.context or {}).get("question")
 
 
 class TaskStep(Base):

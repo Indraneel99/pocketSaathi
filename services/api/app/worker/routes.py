@@ -97,8 +97,7 @@ async def resume_task(
 ) -> TaskOut:
     """Continue a task waiting for the user (after a reply or a take-over)."""
     task = await get_owned(session, Task, task_id, user.id)
-    context = {"user_reply": body.reply} if body.reply is not None else {"user_reply": ""}
-    if not await runner.requeue(task.id, from_statuses=("waiting_user",), context=context):
+    if not await runner.resume(task, body.reply or ""):
         raise HTTPException(409, f"Task is {task.status}, not waiting for you")
     await session.refresh(task)
     return TaskOut.model_validate(task)

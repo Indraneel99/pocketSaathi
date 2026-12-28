@@ -57,6 +57,7 @@ class TaskOut(_Out):
     result: Any | None
     error: str | None
     step_count: int
+    question: dict[str, Any] | None = None
     created_at: datetime
     updated_at: datetime
 
@@ -157,6 +158,14 @@ class TaskEvent(BaseModel):
 
 class TaskStepEvent(BaseModel):
     step: TaskStepOut
+
+
+class ComputerOut(BaseModel):
+    status: str
+    vnc_url: str | None
+    last_error: str | None
+    # The user has taken over the live view; the agent sends no input until they hand back.
+    user_control: bool = False
 
 
 class Event(BaseModel):

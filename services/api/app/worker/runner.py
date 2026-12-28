@@ -13,9 +13,10 @@ from sqlalchemy import select, update
 
 from app.activity import log_activity
 from app.chat.service import add_message
+from app.computer.status import publish_computer
 from app.config import get_settings
 from app.db import SessionLocal
-from app.models import Chat, Task, TaskStep, User
+from app.models import Chat, Computer, Task, TaskStep, User
 from app.worker.base import KINDS, TaskCancelled, TaskFailed, TaskPaused, TaskRun, publish_task
 
 log = logging.getLogger(__name__)
@@ -211,9 +212,15 @@ async def notify_chat(task: Task) -> None:
 
 
 async def requeue(
-    task_id: uuid.UUID, *, from_statuses: tuple[str, ...], context: dict[str, Any] | None = None
+    task_id: uuid.UUID,
+    *,
+    from_statuses: tuple[str, ...],
+    context: dict[str, Any] | None = None,
+    release_computer: bool = False,
 ) -> bool:
-    """Move a paused task back to the queue (after an approval, a reply or a take-over)."""
+    """Move a paused task back to the queue (after an approval, a reply or a take-over).
+    release_computer also ends a take-over, in the same transaction, so the worker cannot
+    pick the task up while the user still has control."""
     async with SessionLocal() as s:
         task = await s.get(Task, task_id, with_for_update=True)
         if task is None or task.status not in from_statuses:
@@ -222,10 +229,32 @@ async def requeue(
             task.context = {**(task.context or {}), **context}
         task.status = "queued"
         log_activity(s, task.user_id, "task.requeued", {"from": from_statuses}, task.id)
+        computer = None
+        if release_computer:
+            computer = await s.scalar(select(Computer).where(Computer.user_id == task.user_id))
+            if computer is not None and computer.user_control_since is not None:
+                computer.user_control_since = None
+                log_activity(s, task.user_id, "computer.release", {"by": "resume"}, task.id)
+            else:
+                computer = None
         await s.commit()
         await publish_task(s, task)
+        if computer is not None:
+            publish_computer(computer, task.user_id)
     worker.wake()
     return True
+
+
+async def resume(task: Task, reply: str) -> bool:
+    """Continue a task waiting for the user. For computer tasks this is also the hand-back
+    after a take-over ('Done, continue')."""
+    kind = KINDS.get(task.kind)
+    return await requeue(
+        task.id,
+        from_statuses=("waiting_user",),
+        context={"user_reply": reply},
+        release_computer=kind is not None and kind.uses_computer,
+    )
 
 
 async def cancel(task_id: uuid.UUID, user_id: uuid.UUID) -> Task | None:

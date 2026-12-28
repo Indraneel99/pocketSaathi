@@ -27,6 +27,8 @@ COPY --chown=agent:agent fluxbox/ /home/agent/.fluxbox/
 COPY supervisord.conf /etc/supervisor/conf.d/computer.conf
 COPY start-chromium.sh /usr/local/bin/start-chromium.sh
 RUN chmod +x /usr/local/bin/start-chromium.sh
+# The user signs in to sites during take-over; never keep their passwords or cards in the profile volume.
+COPY chromium-policy.json /etc/chromium/policies/managed/pocketsaathi.json
 
 # 9223: CDP (socat -> Chromium's localhost-only 9222). 6080: noVNC web + websocket.
 EXPOSE 9223 6080

@@ -46,6 +46,8 @@ class TaskKind:
     handler: Handler
     # Only one running task of this kind per user (one computer per user).
     exclusive_per_user: bool = False
+    # Drives the user's computer: resuming it hands control back after a take-over.
+    uses_computer: bool = False
 
 
 KINDS: dict[str, TaskKind] = {}
