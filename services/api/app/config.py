@@ -39,7 +39,7 @@ class Settings(BaseSettings):
 
     computer_image: str = "pocketsaathi-computer:latest"
     computer_network: str = "pocketsaathi-computers"
-    computer_idle_minutes: int = 30
+    computer_idle_minutes: int = 5
     computer_cpu_limit: float = 1.0
     computer_memory_limit: str = "2g"
     # Host the API uses to reach published computer ports. Local API: 127.0.0.1.

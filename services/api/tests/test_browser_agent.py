@@ -27,6 +27,8 @@ SITES = {
         <p>Margherita Rs 250. Farmhouse Rs 320.</p><p id="out"></p>""",
     "/login": """<title>Sign in</title><input aria-label="Email"><input type="password" aria-label="Password">
         <button>Sign in</button>""",
+    "/login-choice": """<title>Sign in</title><input aria-label="Email">
+        <button>Continue with Google</button>""",
     "/pay": """<title>Checkout</title><input autocomplete="cc-number" aria-label="Card number">
         <button>Continue</button>""",
 }
@@ -239,10 +241,32 @@ async def test_typing_into_a_password_field_forces_a_login_request(shop):
     assert await page.input_value("input[type=password]") == ""
     [card] = await _card(chat.id, "access")
     assert card.meta["kind"] == "login" and "never type passwords" in card.content
-    assert "This page has a password field" in model.prompts[0]
+    assert "asking for a login, password, or login method" in model.prompts[0]
     steps = await _steps(tid)
     assert steps[1].action["text"] == "(withheld)"
     assert all("hunter2" not in json.dumps(s.action) for s in steps)
+
+
+async def test_finishing_on_a_login_page_pauses_for_the_user(shop):
+    page, script, start, user, chat, _ = shop
+    await page.goto("https://shop.test/login")
+    script(act("done", text="The login page is open and asking for a password."))
+    tid = await start("open the login page and start signing in")
+    task = await _wait_status(tid, ("waiting_user",))
+    assert task.context["question"]["kind"] == "login"
+    [card] = await _card(chat.id, "access")
+    assert card.meta["kind"] == "login"
+
+
+async def test_finishing_on_a_login_choice_page_pauses_for_the_user(shop):
+    page, script, start, user, chat, _ = shop
+    await page.goto("https://shop.test/login-choice")
+    script(act("done", text="The page offers email or Continue with Google."))
+    tid = await start("open the sign-in page")
+    task = await _wait_status(tid, ("waiting_user",))
+    assert task.context["question"]["kind"] == "login"
+    [card] = await _card(chat.id, "access")
+    assert card.meta["kind"] == "login"
 
 
 async def test_payment_page_always_pauses(shop):
@@ -425,6 +449,16 @@ def test_forced_pauses():
     pay = _obs(url="https://irctc.co.in/payment/options")
     assert browser_agent.forced_pause(act("click", 1), pay) == "payment"
     assert browser_agent.forced_pause(act("done", text="ok"), pay) is None
+    assert browser_agent.access_wall(pw) == "otp"
+    assert browser_agent.access_wall(_obs([Element(1, "input[password]", "Password")])) == "login"
+    choice = _obs(
+        [Element(1, "input[text]", "Email"), Element(2, "button", "Continue with Google")],
+        url="https://wellfound.co/login",
+        title="Sign in",
+    )
+    assert browser_agent.access_wall(choice) == "login"
+    home = _obs([Element(1, "link", "Sign in")], url="https://wellfound.com/", title="Wellfound")
+    assert browser_agent.access_wall(home) is None
 
 
 def test_history_keeps_findings_when_trimmed():

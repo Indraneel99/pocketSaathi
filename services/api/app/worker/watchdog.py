@@ -62,6 +62,6 @@ async def _fail_one(task_id, cutoff: datetime) -> bool:
         owner = task.user_id
     worker.abort(task_id)
     async with SessionLocal() as session:
-        await release_after_computer_task(session, owner, kind_name)
+        await release_after_computer_task(session, owner, kind_name, "failed")
     await notify_chat(task)
     return True

@@ -189,7 +189,7 @@ class Worker:
             # Cancel already moved a running task to a finished status. The handler has
             # left the browser, so the computer can stop if nothing else needs it.
             if task.status in ("done", "failed", "cancelled"):
-                await release_after_computer_task(s, task.user_id, task.kind)
+                await release_after_computer_task(s, task.user_id, task.kind, task.status)
             return
         task.status = status
         task.result = result
@@ -197,7 +197,7 @@ class Worker:
         log_activity(s, task.user_id, f"task.{status}", {"error": error} if error else {}, task.id)
         await s.commit()
         await publish_task(s, task)
-        await release_after_computer_task(s, task.user_id, task.kind)
+        await release_after_computer_task(s, task.user_id, task.kind, status)
         if status != "cancelled":
             await notify_chat(task)
 
@@ -292,15 +292,15 @@ async def cancel(task_id: uuid.UUID, user_id: uuid.UUID) -> Task | None:
         ):
             return None
         # A running handler is still inside the browser. It exits at the next step,
-        # and _finish stops the computer after that. A queued or waiting task has
-        # no handler, so stop now.
+        # and _finish then stops the computer if nothing else needs it. A queued or
+        # waiting task has no handler, so stop now.
         was_running = task.status == "running"
         task.status = "cancelled"
         log_activity(s, user_id, "task.cancel_requested", {}, task_id)
         await s.commit()
         await publish_task(s, task)
         if not was_running:
-            await release_after_computer_task(s, user_id, task.kind)
+            await release_after_computer_task(s, user_id, task.kind, "cancelled")
         return task
 
 

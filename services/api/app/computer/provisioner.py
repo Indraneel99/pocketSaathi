@@ -292,8 +292,8 @@ async def delete_computer(session: AsyncSession, user_id: uuid.UUID) -> None:
 
 # Held while a task still needs the page, including a pause for approval or the user.
 HOLD_STATUSES = ("queued", "running", "waiting_approval", "waiting_user")
-# The idle reaper may stop a computer that is only waiting. A running or queued task is using it.
-REAPER_HOLD_STATUSES = ("queued", "running")
+# A waiting task still needs the page the user is about to answer on.
+REAPER_HOLD_STATUSES = ("queued", "running", "waiting_approval", "waiting_user")
 
 
 async def _computer_task_active(session: AsyncSession, user_id: uuid.UUID, statuses: tuple[str, ...]) -> bool:
@@ -311,14 +311,22 @@ async def _computer_task_active(session: AsyncSession, user_id: uuid.UUID, statu
     return found is not None
 
 
-async def release_after_computer_task(session: AsyncSession, user_id: uuid.UUID, kind_name: str) -> None:
-    """Stop after a computer task ends. Other task kinds leave the computer alone."""
+async def release_after_computer_task(
+    session: AsyncSession, user_id: uuid.UUID, kind_name: str, status: str
+) -> None:
+    """After a computer task ends. Cancel stops now; done and failed leave a short session.
+
+    Other task kinds leave the computer alone. The idle reaper stops a finished session.
+    """
     from app.worker.base import KINDS
 
     kind = KINDS.get(kind_name)
     if kind is None or not kind.uses_computer:
         return
-    await release_computer_if_idle(session, user_id)
+    if status == "cancelled":
+        await release_computer_if_idle(session, user_id)
+        return
+    await touch(session, user_id)
 
 
 async def release_computer_if_idle(session: AsyncSession, user_id: uuid.UUID) -> None:
@@ -339,8 +347,9 @@ async def release_computer_if_idle(session: AsyncSession, user_id: uuid.UUID) ->
 async def reap_idle_once() -> int:
     """Stop computers idle longer than COMPUTER_IDLE_MINUTES. Returns how many were stopped.
 
-    Skips a computer the user is driving, and one with a queued or running browser task.
-    A task that is only waiting can be stopped; resuming it starts the same profile again.
+    Skips a computer the user is driving, and one with a queued, running, or waiting
+    browser task. A finished session is stopped after the idle window; the next start
+    uses the same profile.
     """
     cutoff = datetime.now(UTC) - timedelta(minutes=get_settings().computer_idle_minutes)
     stopped = 0

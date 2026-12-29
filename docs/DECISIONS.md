@@ -44,7 +44,7 @@ Format: **Context** (why it came up), **Decision**, **Consequences**.
 ## D008: Per-user Docker container as "the computer"
 - **Context:** Instinct and Muse give each user a persistent cloud computer.
 - **Decision:** One container per user from `sandbox/computer` (Chromium headed on Xvfb, noVNC, CDP). Browser profile on a per-user Docker volume so logins persist. Backend controls it with Playwright `connect_over_cdp` and manages it with the Docker SDK. Ports bound to localhost and proxied by the API.
-- **Consequences:** Runs on one host with Docker. Idle containers are stopped after 30 minutes; the volume persists.
+- **Consequences:** Runs on one host with Docker. Idle containers are stopped after `COMPUTER_IDLE_MINUTES` (see D042); the volume persists.
 
 ## D009: No credential vault; user logs in via take-over
 - **Context:** Instinct has a Vault; building a secure one is out of scope.
@@ -210,3 +210,8 @@ Format: **Context** (why it came up), **Decision**, **Consequences**.
 - **Context:** Sign-in started the per-user container immediately, and an open live view refreshed `last_active_at` every minute, so the 30-minute idle stop never ran while the app was open. On a shared VM each container holds 1 CPU and 2 GB for that whole time. The browser profile already lives on a Docker volume and survives a stop (D018).
 - **Decision:** Do not start the container at sign-in or during onboarding. `ensure_computer` still runs when a browser task starts, and when the user clicks Start computer or Take over. When a computer task reaches done, failed or cancelled, stop the container if the user is not in control and no other computer task is queued, running or waiting. Handing control back with no task left also stops it. The idle reaper still stops a ready computer after `COMPUTER_IDLE_MINUTES` with no queued or running task, including one that has been waiting on the user, unless the user is currently in control. `stop_computer` publishes `computer.status` so the panel shows Off.
 - **Consequences:** The next task pays a short cold start and comes back on the same profile, including cookies. A login or approval pause keeps the computer until the task ends or the idle window passes. Watching the panel no longer keeps the container alive by itself.
+
+## D042: Keep the computer for a short session after a task, and pause on login walls
+- **Context:** D041 stopped the container as soon as a browser task finished. A Wellfound login then broke across chat turns: the first task entered the email and marked itself done, the computer shut down, and "use Google login" started a new task that had to boot Chromium and reopen the page.
+- **Decision:** Sign-in still does not start the computer. A finished or failed computer task leaves the container running and refreshes `last_active_at`. The idle reaper stops it after `COMPUTER_IDLE_MINUTES` (default 5) when no computer task is queued, running, or waiting and the user is not in control. Cancelling a computer task still stops the container immediately if nothing else needs it. Handing control back starts the idle clock and leaves the computer up. If the browser agent tries to finish or fail on a login, OTP, or payment wall, the task pauses as `waiting_user` instead of ending, so the next reply continues on the same page.
+- **Consequences:** A follow-up in the same conversation can use the page that is already open. An abandoned session still releases the VM after a few minutes. D041's on-demand start stays; its immediate stop after every finished task is superseded.

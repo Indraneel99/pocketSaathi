@@ -85,6 +85,13 @@ IRREVERSIBLE_INDIC = (
 NOT_IRREVERSIBLE = re.compile(r"filter|sort|search|find|show|view|details|more", re.IGNORECASE)
 OTP_NAME = re.compile(r"\botp\b|one[- ]time|verification code", re.IGNORECASE)
 PAYMENT_PAGE = re.compile(r"payment|/pay\b|/checkout/pay|upi", re.IGNORECASE)
+LOGIN_PATH = re.compile(r"/(?:log[-_]?in|sign[-_]?in|signin|auth)(?:/|$|\?)", re.IGNORECASE)
+LOGIN_TITLE = re.compile(r"\b(?:sign in|log in|login|sign-in)\b", re.IGNORECASE)
+LOGIN_CHOICE = re.compile(
+    r"continue with google|sign in with google|log in with google|continue with apple|"
+    r"sign in with apple|continue with email|sign in with email",
+    re.IGNORECASE,
+)
 
 MESSAGES: dict[str, dict[str, str]] = {
     "stuck": {
@@ -144,6 +151,23 @@ def is_payment_page(obs: Observation) -> bool:
     return bool(obs.signals.get("card_field")) or bool(PAYMENT_PAGE.search(f"{obs.url} {obs.title}"))
 
 
+def access_wall(obs: Observation) -> str | None:
+    """Login, OTP or payment wall on the current page. Finishing here would drop the session."""
+    if obs.signals.get("otp_field") or any(
+        e.kind.startswith("input") and OTP_NAME.search(e.name) for e in obs.elements
+    ):
+        return "otp"
+    if is_payment_page(obs):
+        return "payment"
+    if obs.signals.get("password_field") or any(e.kind == "input[password]" for e in obs.elements):
+        return "login"
+    names = " ".join(e.name for e in obs.elements if e.in_view and not e.covered)
+    login_page = bool(LOGIN_PATH.search(obs.url) or LOGIN_TITLE.search(obs.title))
+    if login_page or (LOGIN_CHOICE.search(names) and re.search(r"e-?mail", names, re.IGNORECASE)):
+        return "login"
+    return None
+
+
 def forced_pause(action: dict[str, Any], obs: Observation) -> str | None:
     """Access kind to stop for, whatever the model wants to do next (AGENTS.md rule 4)."""
     kind = action.get("action")
@@ -186,9 +210,13 @@ def page_notices(obs: Observation) -> list[str]:
             f"A suggestion list is open: {shown}. Click the matching suggestion now instead of typing again. "
             "If none matches, type a shorter name or the code (e.g. a station or airport code)."
         )
-    if obs.signals.get("password_field"):
-        notes.append("This page has a password field. If the GOAL needs a login here, use request_access.")
-    if obs.signals.get("otp_field"):
+    wall = access_wall(obs)
+    if wall == "login":
+        notes.append(
+            "This page is asking for a login, password, or login method. Do not finish with done. "
+            "Use request_access, or click the login method the user already chose."
+        )
+    if wall == "otp" or obs.signals.get("otp_field"):
         notes.append("This page asks for an OTP. Use request_access; never guess codes.")
     if obs.signals.get("captcha"):
         notes.append(
@@ -505,6 +533,14 @@ async def _loop(run: TaskRun, browser: Browser, language: str) -> dict[str, Any]
             await _record(run, None, stopped, {"ok": False, "error": f"stopped: needs {pause}"}, obs)
             await run.step({"action": "request_access", "text": pause, "auto": True}, {"ok": True})
             await run.ask_user(_message(pause, language, site=_site(obs.url)), kind=pause)
+
+        wall = access_wall(obs)
+        if kind in ("done", "fail") and wall is not None:
+            # A finished task cannot take the next chat reply. Pause so "use Google"
+            # or a take-over continues on this same page.
+            await _record(run, browser, _clean(action), {"ok": False, "error": f"stopped: needs {wall}"}, obs)
+            await run.step({"action": "request_access", "text": wall, "auto": True}, {"ok": True})
+            await run.ask_user(_message(wall, language, site=_site(obs.url)), kind=wall)
 
         if kind == "done":
             await _record(run, browser, _clean(action), {"ok": True}, obs)

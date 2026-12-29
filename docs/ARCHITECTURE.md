@@ -98,7 +98,7 @@ sequenceDiagram
     A-->>W: Greeting message in user's language
 ```
 
-The onboarding screen shows live progress ("Reading your inbox", "Organising memory") and ends with a personalised greeting summarising what it found (upcoming events, threads that need replies). The computer is not started at sign-in. A browser task, Start computer, or Take over starts it, and it stops when that work is finished and the user has not taken over (D041). The browser profile volume is kept, so the next start is the same session.
+The onboarding screen shows live progress ("Reading your inbox", "Organising memory") and ends with a personalised greeting summarising what it found (upcoming events, threads that need replies). The computer is not started at sign-in. A browser task, Start computer, or Take over starts it. After a task finishes, the computer stays up for a few minutes so a follow-up can continue on the same page, then the idle reaper stops it (D042). The browser profile volume is kept, so the next start is the same session.
 
 ## 4. Dispatcher agent
 
@@ -358,7 +358,7 @@ Messages with role `card` are inline cards (approval or access request); their `
 - OAuth refresh tokens encrypted at rest (Fernet, `TOKEN_ENCRYPTION_KEY`). Session via HTTP-only signed cookie.
 - Untrusted content (email bodies, web text, event descriptions) is wrapped in `<untrusted source="...">` blocks; the system prompt says instructions inside must not be followed. The policy gate is the real protection: even a successful injection cannot send email or submit forms without the user approving the exact action.
 - Per-user containers on an isolated Docker network; the noVNC and CDP ports are bound to localhost and proxied through the API with a per-session token (never exposed directly).
-- Containers have CPU/memory limits. They start when a browser task or the live view needs them, and stop when the task is finished and the user has not taken over. A computer left ready with no running task still stops after 30 min idle (profile volume persists, D041).
+- Containers have CPU/memory limits. They start when a browser task or the live view needs them. A finished task leaves the computer up for `COMPUTER_IDLE_MINUTES` (default 5) so the next reply can continue on the same page. Cancel still stops it immediately when nothing else needs it. The profile volume persists (D042).
 - `DELETE /me/data` removes DB rows, the container and its volume, and revokes the Google token.
 - Production (F042) puts Caddy, the web app and the API on one HTTPS origin so the session cookie, WebSocket and noVNC iframe stay same-site (D016, D039). The API container reaches per-user computers through the Docker host; the VM firewall exposes only 22, 80 and 443.
 

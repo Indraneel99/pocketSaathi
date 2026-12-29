@@ -1,7 +1,7 @@
 {
   "project": "pocketSaathi",
   "description": "Source of truth for scope and status. Agents: set status to in_progress when starting a feature and complete only when every acceptance criterion is verified. Always update notes. See AGENTS.md section 4.",
-  "last_updated": "2026-12-28",
+  "last_updated": "2026-12-29",
   "status_values": [
     "incomplete",
     "in_progress",
@@ -1068,6 +1068,31 @@
         "F018"
       ],
       "notes": "Verified 2026-12-28: tests/test_computer_lifecycle.py (idle stop, keep while in control, keep for a waiting task, reaper skips a running task and a takeover, reaper stops a long wait). tests/test_worker.py and tests/test_watchdog.py still pass, and tests/test_browser_agent.py 15 passed. Sign-in no longer calls ensure_computer (app/auth/routes.py). stop_computer still only docker-stops the container; the profile volume is removed only by delete_computer. Web tsc clean. Onboarding no longer starts the computer; that screen was not click-tested in a signed-in browser."
+    },
+    {
+      "id": "F046",
+      "title": "Keep the computer through a follow-up, and pause on login walls",
+      "phase": "computer_use",
+      "day": 5,
+      "priority": "P0",
+      "status": "complete",
+      "description": "Leave the computer running for a short session after a browser task so the next reply can continue on the same page, and pause the task when the page asks for a login, password, OTP, or login method.",
+      "implementation": [
+        "Do not stop the container when a computer task finishes or fails. Start the idle clock then, and stop after COMPUTER_IDLE_MINUTES (default 5) if nothing is running, waiting, or under user control.",
+        "Still stop immediately when a computer task is cancelled and nothing else needs the computer.",
+        "If the current page is a login wall and the model tries to finish, pause the task as waiting_user instead of marking it done."
+      ],
+      "acceptance_criteria": [
+        "A finished browser task leaves the computer running.",
+        "A cancelled task with nothing else active stops the computer.",
+        "The idle reaper stops a computer that has been unused for the idle window, and leaves a running, waiting, or taken-over computer alone.",
+        "A browser task that tries to finish on a password, OTP, or login-choice page pauses and waits for the user."
+      ],
+      "depends_on": [
+        "F045",
+        "F019"
+      ],
+      "notes": "Verified 2026-12-29: make test 174 passed, including tests/test_computer_lifecycle.py (finished task keeps the computer, cancel stops it, reaper waits 5 idle minutes, reaper leaves running/waiting/takeover) and tests/test_browser_agent.py (done on a password page or a Continue-with-Google page pauses as login). ruff clean. Deployed to the public VM the same day; production COMPUTER_IDLE_MINUTES is 5."
     }
   ]
 }

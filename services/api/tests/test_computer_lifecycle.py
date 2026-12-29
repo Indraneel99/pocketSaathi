@@ -1,4 +1,4 @@
-"""The computer starts on demand and stops when nothing needs it (D041)."""
+"""The computer starts on demand and stays up for a short session after a task (D042)."""
 
 import uuid
 from datetime import UTC, datetime, timedelta
@@ -7,6 +7,7 @@ import pytest
 from sqlalchemy import delete, select
 
 from app.computer import provisioner
+from app.config import get_settings
 from app.db import SessionLocal
 from app.models import Computer, Task, User
 from app.worker import base
@@ -22,6 +23,12 @@ def computer_kind():
     register_kind(TaskKind("t_box", _noop, uses_computer=True))
     yield
     base.KINDS.pop("t_box", None)
+
+
+@pytest.fixture
+def idle_minutes(monkeypatch):
+    monkeypatch.setattr(get_settings(), "computer_idle_minutes", 5)
+    return 5
 
 
 @pytest.fixture
@@ -84,18 +91,44 @@ async def test_release_keeps_the_computer_for_a_waiting_task(owner, fake_stop):
     assert fake_stop == []
 
 
-async def test_reaper_stops_an_idle_computer(owner, fake_stop):
+async def test_finished_task_keeps_the_computer_for_a_follow_up(owner, fake_stop):
+    async with SessionLocal() as s:
+        await provisioner.release_after_computer_task(s, owner, "t_box", "done")
+        row = await s.scalar(select(Computer).where(Computer.user_id == owner))
+        assert row is not None
+        assert row.status == "ready"
+        assert row.last_active_at is not None
+    assert fake_stop == []
+
+
+async def test_cancelled_task_stops_the_computer(owner, fake_stop):
+    async with SessionLocal() as s:
+        await provisioner.release_after_computer_task(s, owner, "t_box", "cancelled")
+    assert fake_stop == [owner]
+
+
+async def test_reaper_stops_an_idle_computer(owner, fake_stop, idle_minutes):
     async with SessionLocal() as s:
         row = await s.scalar(select(Computer).where(Computer.user_id == owner))
         assert row is not None
-        row.last_active_at = datetime.now(UTC) - timedelta(minutes=31)
+        row.last_active_at = datetime.now(UTC) - timedelta(minutes=idle_minutes + 1)
         await s.commit()
     await provisioner.reap_idle_once()
     assert owner in fake_stop
 
 
-async def test_reaper_leaves_a_running_task_and_a_taken_over_computer(owner, fake_stop):
-    stale = datetime.now(UTC) - timedelta(minutes=31)
+async def test_reaper_leaves_a_recently_finished_session(owner, fake_stop, idle_minutes):
+    async with SessionLocal() as s:
+        row = await s.scalar(select(Computer).where(Computer.user_id == owner))
+        assert row is not None
+        row.last_active_at = datetime.now(UTC) - timedelta(minutes=1)
+        await s.commit()
+    await provisioner.reap_idle_once()
+    assert owner not in fake_stop
+
+
+async def test_reaper_leaves_a_running_task_and_a_taken_over_computer(owner, fake_stop, idle_minutes):
+    stale = datetime.now(UTC) - timedelta(minutes=idle_minutes + 1)
     async with SessionLocal() as s:
         row = await s.scalar(select(Computer).where(Computer.user_id == owner))
         assert row is not None
@@ -117,12 +150,12 @@ async def test_reaper_leaves_a_running_task_and_a_taken_over_computer(owner, fak
     assert owner not in fake_stop
 
 
-async def test_reaper_stops_a_task_that_has_been_waiting(owner, fake_stop):
+async def test_reaper_leaves_a_task_that_is_waiting(owner, fake_stop, idle_minutes):
     async with SessionLocal() as s:
         row = await s.scalar(select(Computer).where(Computer.user_id == owner))
         assert row is not None
-        row.last_active_at = datetime.now(UTC) - timedelta(minutes=31)
+        row.last_active_at = datetime.now(UTC) - timedelta(minutes=idle_minutes + 1)
         s.add(Task(user_id=owner, kind="t_box", goal="login", status="waiting_user"))
         await s.commit()
     await provisioner.reap_idle_once()
-    assert owner in fake_stop
+    assert owner not in fake_stop

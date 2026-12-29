@@ -21,9 +21,9 @@ from app.computer.connect import computer_http, computer_ws
 from app.computer.provisioner import (
     ComputerError,
     ensure_computer,
-    release_computer_if_idle,
     set_user_control,
     stop_computer,
+    touch,
 )
 from app.computer.status import computer_out, publish_computer
 from app.db import SessionLocal, get_session
@@ -85,9 +85,8 @@ async def release(
     """Hand control back without resuming a task (POST /api/tasks/{id}/resume does both)."""
     log_activity(session, user.id, "computer.release")
     row = await set_user_control(session, user.id, False)
-    # Handing back with no task left is the end of the session. A waiting task
-    # keeps the computer so the user can still see the page.
-    await release_computer_if_idle(session, user.id)
+    # Handing back starts the idle clock. A follow-up can still use the same page.
+    await touch(session, user.id)
     row = await session.scalar(select(Computer).where(Computer.user_id == user.id))
     return publish_computer(row, user.id)
 
