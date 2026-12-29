@@ -5,7 +5,7 @@ Run the whole stack on one Linux VM with Docker and HTTPS (F042). Local developm
 ## Current judging host (2026-12-28)
 
 - GCP project: `pocketsaathi-518914` (pocketSaathi)
-- VM: `pocketsaathi` in `asia-southeast1-b`, static IP `35.187.241.106`
+- VM: `pocketsaathi` in `asia-southeast1-b`, `e2-standard-2` (2 vCPU, 8 GB), static IP `35.187.241.106`
 - Public URL: https://35-187-241-106.sslip.io
 - This project had no registered domain, so the hostname is the VM IP on sslip.io. Caddy obtained a Let's Encrypt certificate for that name.
 
@@ -17,7 +17,7 @@ Verified 2026-12-28: a test user signed in and ran a browser demo on this URL.
 
 ## What you need
 
-- A VM with Docker Engine and the Compose plugin (4 vCPU and 8 GB RAM is enough for a few users).
+- A VM with Docker Engine and the Compose plugin. `e2-standard-2` (2 vCPU, 8 GB) is enough for a few users, because each computer is limited to 1 CPU and 2 GB and starts only when a task needs it.
 - A DNS name pointing at the VM (`A` / `AAAA` record).
 - Ports **80** and **443** open to the internet. Leave SSH open for yourself. Do **not** open Postgres, the API, Next.js, CDP or noVNC ports.
 - The same `.env` secrets as local development (`SARVAM_API_KEY`, Google client, `SESSION_SECRET`, `TOKEN_ENCRYPTION_KEY`).

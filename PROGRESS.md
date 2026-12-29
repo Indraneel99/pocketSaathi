@@ -4,8 +4,8 @@ Running log of work on pocketSaathi. Newest session at the top. Every agent sess
 
 ## Current status
 
-- **Phase:** Day 5 demo hardening. Complete: F001–F042, F044, F045. F043 is in progress.
-- **Next steps:** Fill the final hackathon form when Discord publishes it (F043). Public URL: https://35-187-241-106.sslip.io. Backup video: `docs/demo/pocketsaathi-demo.mp4`.
+- **Phase:** Day 5 demo hardening. Complete: F001–F042, F044–F046. F043 is in progress.
+- **Next steps:** Fill the final hackathon form when Discord publishes it (F043). Public URL: https://35-187-241-106.sslip.io. Backup video: `docs/demo/pocketsaathi-demo.mp4`. Google OAuth is still in Testing mode, so each new user must be added as a test user. The VM is now `e2-standard-2`.
 - **Hackathon timeline:** 5 days. Day plan is in `docs/ARCHITECTURE.md` section 11 and in each feature's `day` field.
 - **Known risks:**
   - Sarvam 105B reliability on multi-step browser control. Mitigation: text-based page observation, step limits, stop-and-ask behaviour, Gmail/Calendar via APIs not the browser. Validate on Day 1 (`F005`).
@@ -13,6 +13,49 @@ Running log of work on pocketSaathi. Newest session at the top. Every agent sess
   - Bot detection / captchas on popular sites. Demo tasks should use sites that work, with take-over for logins.
 
 ## Session log
+
+### 2026-12-29: Downsize the public VM and keep the same URL
+- **Agent:** Grok 4.7 (Grok Build)
+- **Features worked on:** none (cost)
+- **Done:**
+  - Stopped VM `pocketsaathi`, changed it from `e2-standard-4` to `e2-standard-2`, and started it again. The reserved IP `35.187.241.106` and the sslip.io URL stayed the same.
+  - Left the VM in Singapore. Moving to Mumbai would change the IP, the public URL, and the Google OAuth callback, for only a small price difference.
+- **Verified by:** After boot, `/api/health` returned `{"status":"ok","db":"ok"}`, the landing page returned 200, Google start still redirected to the public callback, and the signed-in `/app` loaded. Start computer brought the panel to Ready with the live view connected. With the computer running, memory use was about 1.2 GB of 7.7 GB.
+- **Next steps:**
+  - Add any new users as Google OAuth test users before they sign in.
+- **Blockers / notes for next agent:**
+  - Each computer is capped at 1 CPU and 2 GB. Two computers at once will fill this VM; that is enough for testing from India.
+
+### 2026-12-29: Deploy latest stack to the public GCP VM
+- **Agent:** Grok 4.7 (Grok Build)
+- **Features worked on:** F046 (already complete; deploy only)
+- **Done:**
+  - Confirmed the existing GCP host is still the right place to serve the app: VM `pocketsaathi` in `pocketsaathi-518914`, HTTPS via Caddy on `https://35-187-241-106.sslip.io`. Vercel cannot host the per-user Docker computers, Docker socket, or same-origin noVNC/WebSocket stack.
+  - Copied the working tree to the VM without overwriting `.env`, set `COMPUTER_IDLE_MINUTES=5`, rebuilt the API image, and restarted the stack.
+- **Verified by:** `curl https://35-187-241-106.sslip.io/api/health` returned `{"status":"ok","db":"ok"}`. Landing page 200. Google start redirects to the public callback. Signed-in `/app` loaded after the restart, with the computer Sleeping and Start computer available. API container has the F046 login-wall pause and idle timeout 5.
+- **Next steps:**
+  - Add any new users as Google OAuth test users before they sign in.
+  - Optional: point a real domain at the VM if a nicer public URL is wanted.
+  - F043 when the Discord submission form is published.
+- **Blockers / notes for next agent:**
+  - F046 is deployed on the VM but still uncommitted locally.
+  - Google consent still names `sslip.io`. Restricted Gmail scopes cannot go to Production without Google verification.
+  - SSH: `gcloud compute ssh pocketsaathi --project=pocketsaathi-518914 --zone=asia-southeast1-b`. App dir: `~/pocketsaathi`.
+
+### 2026-12-29: Keep the computer through a login follow-up
+- **Agent:** Grok 4.7 (Grok Build)
+- **Features worked on:** F046 (complete)
+- **Done:**
+  - A finished or failed browser task no longer stops the computer. The idle clock starts then, and the reaper stops an unused computer after 5 minutes (D042).
+  - Cancel still stops the computer immediately when nothing else needs it. A waiting task, a running task, and a take-over keep it up.
+  - If the browser agent tries to finish on a login, OTP, or payment wall, the task pauses instead of ending, so the next reply continues on the same page.
+- **Verified by:** `make test` 174 passed; ruff clean. The live VM still has the previous immediate-stop behaviour until this is deployed.
+- **Next steps:**
+  - Deploy to the VM if the user wants to retest Wellfound login on the public URL.
+  - F043 when the Discord submission form is published.
+- **Blockers / notes for next agent:**
+  - Production `.env` on the VM may still have `COMPUTER_IDLE_MINUTES=30`. Set it to 5 when deploying, without overwriting the rest of `.env`.
+  - F043 stays in progress until the Discord submission form is filled.
 
 ### 2026-12-29: Deploy F045 to the public VM
 - **Agent:** Grok 4.7 (Grok Build)
